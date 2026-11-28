@@ -2,6 +2,7 @@ import os
 import cv2
 import numpy as np
 import matplotlib.pyplot as plt
+import subprocess
 
 # Exercise 2: RGB <-> YUV
 class ColorTranslator:
@@ -145,4 +146,34 @@ print("4:1:1:", size_411, "bytes")
 
 # Exercise 4: Resize with FFmpeg
 
+# From https://ffmpeg.org/ffmpeg-filters.html?#scale:~:text=ffmpeg%20%2Di%20infile%20%2Dvf%20scale%3D640%3A360%20outfile
+
+# -> ffmpeg -i images/fermin.jpg -vf "scale=iw/2:ih/2" ex4_results/fermin_unmig.jpg
+# -> ffmpeg -i images/fermin.jpg -vf "scale=iw/4:ih/4" ex4_results/fermin_unquart.jpg
+# -> ffmpeg -i images/fermin.jpg -vf "scale=iw/8:ih/8" ex4_results/fermin_unvuite.jpg
+
+# By default, ffmpeg uses a scale algorithm called 'bicubic' (https://www.ffmpeg.org/ffmpeg-scaler.html#scaler_005foptions:~:text=Default%20value%20is%20%E2%80%98bicubic%E2%80%99%2E)
+# We try others algorihms using -sws_flags:
+# -> ffmpeg -i images/fermin.jpg -vf "scale=iw/2:ih/2" -sws_flags gauss ex4_results/fermin_unmig_gauss.jpg
+# -> ffmpeg -i images/fermin.jpg -vf "scale=iw/2:ih/2" -sws_flags experimental ex4_results/fermin_unmig_experimental.jpg
+
+# More blurry the default (bicubic) than the gauss and exerimental.
+
+# To automate the process, we can use the subprocess library (import subprocess) from https://www.geeksforgeeks.org/python/executing-shell-commands-with-python/
+
+class ResizeImage:  
+    
+    def resize(self, input_path, width, height, output_path):
+        
+        subprocess.run(f"ffmpeg -i {input_path} -vf scale={width}:{height} {output_path}", shell=True)
+
+    def resize_mitat(self, input_path, output_path):
+        
+        subprocess.run(f"ffmpeg -i {input_path} -vf scale=iw/2:ih/2 {output_path}", shell=True)
+
+    # Podriem crear més funcions...
+
+
+
+# Exercise 5: Zigzag
 
