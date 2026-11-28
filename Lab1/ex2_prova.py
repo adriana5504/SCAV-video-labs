@@ -8,7 +8,7 @@ from first_seminar import ColorTranslator
 # Read the original image
 img_path = "C:/SCAV/video-coding-materials/Lab1/images/blau.png"       # The original image is a 5x5 blue (0, 0, 255) image
 img = cv2.imread(img_path)
-img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB) # type: ignore
 # When plotting the image we have realize that the image is not blue, but red. So checking on internet 
 # (https://www.geeksforgeeks.org/python/reading-image-opencv-using-python/) we have found that opencv reads the images in BGR, 
 # different from matplot that reads it in RGB. So we have apply this conversion.

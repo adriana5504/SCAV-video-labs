@@ -1,5 +1,9 @@
-# Exercise 2: RGB <-> YUV
+import os
+import cv2
+import numpy as np
+import matplotlib.pyplot as plt
 
+# Exercise 2: RGB <-> YUV
 class ColorTranslator:
 
     # Following the T2 (slide 40) YCbCr formula from RGB -> BT.601 (Limited range)
@@ -31,7 +35,7 @@ class ColorTranslator:
 
         return (r, g, b)
     
-    # From https://en.wikipedia.org/wiki/YCbCr?utm_source=chatgpt.com#JPEG_conversion at the JPEG section -> BT.601 (Full-range)
+    # From https://en.wikipedia.org/wiki/YCbCr?#JPEG_conversion at the JPEG section -> BT.601 (Full-range)
     def rgb_to_yuv_full(self, r, g, b):
         y = 0.299*r + 0.587*g + 0.114*b
         u = -0.168736*r - 0.331264*g + 0.5*b + 128
@@ -64,22 +68,81 @@ r_new_limited, g_new_limited, b_new_limited = ColorTranslator().yuv_to_rgb_limit
 r_new_full, g_new_full, b_new_full = ColorTranslator().yuv_to_rgb_full(y_full, u_full, v_full)
 
 # Since the results we get differ by some decimals, we have to round the values to the nearest integer for comparison taking into account that the values must be in [0, 255]
-print("EXERCISE 2:")
-print("\n")
+print("\nEXERCISE 2:")
 print("Limited range:")
 print(r, g, b)
 print(y_limited, u_limited, v_limited)
 print(r_new_limited, g_new_limited, b_new_limited)
-print("\n")
-print("Full range:")
+print("\nFull range:")
 print(r, g, b)
 print(y_full, u_full, v_full)
 print(r_new_full, g_new_full, b_new_full)
-print("\n")
+
 
 
 # Exercise 3: The Chroma Lie
-# We have used the following commands for exporting the images:
-#ffmpeg -i ferminazo.jpg -pix_fmt yuv444p ferminazo_444.yuv (this for yuv444p)
 
-#For blurring the image (only the chroma) we have used the following command:a
+# ffmpeg -i input.avi output.mp4 -> Convert an input media file to a different format, by re-encoding media streams (https://www.ffmpeg.org/ffmpeg.html#:~:text=Convert%20an%20input%20media%20file%20to%20a%20different%20format%2C%20by%20re%2Dencoding%20media%20streams%3A)
+
+# Then,     (https://www.ffmpeg.org/ffmpeg.html#:~:text=%2Ds%20480x576%20%2Dpix%5Ffmt%20yuv420p%20%2Dr%2025)
+# -pix_fmt yuv420p -> Set the pixel format of the output to YUV 4:2:0
+# -pix_fmt yuv422p -> Set the pixel format of the output to YUV 4:2:2
+# -pix_fmt yuv444p -> Set the pixel format of the output to YUV 4:4:4
+# -pix_fmt yuv411p -> Set the pixel format of the output to YUV 4:1:1
+
+# ffmpeg -i ferminazo.jpg -pix_fmt yuv420p ferminazo_420.yuv (this for yuv420p)
+# ffmpeg -i images/fermin.jpg -pix_fmt yuv420p ex3_results/fermin_420.yuv
+# etc.
+print("\nEXERCISE 3:")
+path = "C:/SCAV/video-coding-materials/Lab1/ex3_results/"
+
+# To get the size of the file we use: https://docs.python.org/3/library/os.path.html#os.path.getsize:~:text=os%2Epath%2Egetsize,inaccessible
+size_444 = os.path.getsize(path + "fermin_444.yuv")
+size_422 = os.path.getsize(path + "fermin_422.yuv")
+size_420 = os.path.getsize(path + "fermin_420.yuv")
+size_411 = os.path.getsize(path + "fermin_411.yuv")
+
+print("4:4:4:", size_444, "bytes")
+print("4:2:2:", size_422, "bytes")
+print("4:2:0:", size_420, "bytes")
+print("4:1:1:", size_411, "bytes")
+
+# This happens because we are implementing less resolution for chroma information than for luma information, 
+# taking advantage of the human visual system's lower acuity for color differences than for luminance.
+
+
+# For blurring the image (chroma/luma) we have used the suggested commands: FFmpeg extractplanes and mergeplanes from https://ffmpeg.org/ffmpeg-filters.html#extractplanes:~:text=ffmpeg%20%2Di%20video%2Eavi%20%2Dfilter%5Fcomplex%20%27extractplanes%3Dy%2Bu%2Bv%5By%5D%5Bu%5D%5Bv%5D%27%20%2Dmap%20%27%5By%5D%27%20y%2Eavi%20%2Dmap%20%27%5Bu%5D%27%20u%2Eavi%20%2Dmap%20%27%5Bv%5D%27%20v%2Eavi
+
+# We first tryied this command (following the documentation)) -> ffmpeg -i ex3_results/fermin_444.yuv -filter_complex 'extractplanes=y+u+v[y][u][v]' -map '[y]' ex3_results/y.yuv -map '[u]' ex3_results/u.yuv -map '[v]' ex3_results/v.yuv
+# But it returns an error: Picture size 0x0 is invalid. So we have to explicity define the size of the image (in this case 512x512) -> ffmpeg -s 512x512 -i ex3_results/fermin_444.yuv -filter_complex 'extractplanes=y+u+v[y][u][v]' -map '[y]' ex3_results/y.yuv -map '[u]' ex3_results/u.yuv -map '[v]' ex3_results/v.yuv
+# Now since we are obtaining:
+# Stream #0:0: Video: rawvideo (Y800 / 0x30303859), gray(progressive), 512x512, q=2-31, 52428 kb/s, 25 fps, 25 tbn
+# Stream #1:0: Video: rawvideo (Y800 / 0x30303859), gray(progressive), 256x256, q=2-31, 13107 kb/s, 25 fps, 25 tbn
+# Stream #2:0: Video: rawvideo (Y800 / 0x30303859), gray(progressive), 256x256, q=2-31, 13107 kb/s, 25 fps, 25 tbn
+# We can see that Y has a resolution of 512x512, while U and V have half the resolution (256x256)
+# Due to this, it seems that it uses a 4:2:0 chroma subsampling, instead of the 4:4:4 that we want. Since by default is uses yuv420p (https://ffmpeg.org/ffmpeg-formats.html?#rawvideo:~:text=Default%20value%20is%20yuv420p%2E)
+# Then, we have to also explicitly define the pixel format -> ffmpeg -s 512x512 -pix_fmt yuv444p -i ex3_results/fermin_444.yuv -filter_complex 'extractplanes=y+u+v[y][u][v]' -map '[y]' ex3_results/y.yuv -map '[u]' ex3_results/u.yuv -map '[v]' ex3_results/v.yuv
+
+# Following the documentation, we apply the blur with boxblur (https://ffmpeg.org/ffmpeg-filters.html?#boxblur)
+# -> ffmpeg -s 512x512 -pix_fmt yuv444p -i ex3_results/u.yuv -vf "boxblur=20:2" ex3_results/u_blur.yuv
+# -> ffmpeg -s 512x512 -pix_fmt yuv444p -i ex3_results/v.yuv -vf "boxblur=20:2" ex3_results/v_blur.yuv
+# -> ffmpeg -s 512x512 -pix_fmt yuv444p -i ex3_results/y.yuv -vf "boxblur=20:2" ex3_results/y_blur.yuv
+# (We have not merge the planes back toghether)
+
+# However, we can directly apply the boxblur to the image (instead of channel by chanel as the documentation suggests extractplanes and mergeplanes):
+# -> ffmpeg -s 512x512 -pix_fmt yuv444p -i ex3_results/fermin_444.yuv -vf "boxblur=lr=20:lp=2:cr=0:cp=0" ex3_results/fermin_444_luma_blur.yuv
+# -> ffmpeg -s 512x512 -pix_fmt yuv444p -i ex3_results/fermin_444.yuv -vf "boxblur=lr=0:lp=0:cr=20:cp=2" ex3_results/fermin_444_chroma_blur.yuv
+
+# Now we visualize the results with ffplay (https://ffmpeg.org/ffmpeg-formats.html?#rawvideo)
+# -> ffplay -f rawvideo -pixel_format yuv444p -video_size 512x512 ex3_results/fermin_444.yuv
+# -> ffplay -f rawvideo -pixel_format yuv444p -video_size 512x512 ex3_results/fermin_444_chroma_blur.yuv
+# -> ffplay -f rawvideo -pixel_format yuv444p -video_size 512x512 ex3_results/fermin_444_luma_blur.yuv
+
+# Observing the results, we can crearly see that with the same value of blur, the luma is more sentitive than the chroma.
+# The fermin_444_luma_blur.yuv is extremely blurred, while fermin_444_chroma_blur.yuv is still very clear.
+
+
+
+# Exercise 4: Resize with FFmpeg
+
+
