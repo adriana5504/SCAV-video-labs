@@ -165,11 +165,11 @@ class ResizeImage:
     
     def resize(self, input_path, width, height, output_path):
         
-        subprocess.run(f"ffmpeg -i {input_path} -vf scale={width}:{height} {output_path}", shell=True)
+        subprocess.run(["ffmpeg", "-i", input_path, "-vf", f"scale={width}:{height}", output_path], shell=True)
 
     def resize_mitat(self, input_path, output_path):
         
-        subprocess.run(f"ffmpeg -i {input_path} -vf scale=iw/2:ih/2 {output_path}", shell=True)
+        subprocess.run(["ffmpeg", "-i", input_path, "-vf", "scale=iw/2:ih/2", output_path], shell=True)
 
     # Podriem crear més funcions...
 
