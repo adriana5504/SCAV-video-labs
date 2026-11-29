@@ -251,6 +251,54 @@ class pec:                  # The name of the class is because we say ffmpeg as 
             decoded.extend([value] * count)
         return decoded
 
+    #Ex8. Edge padding using numpy.pad: https://numpy.org/doc/stable/reference/generated/numpy.pad.html
+    #Grayscale -> 8x8 blocks -> DCT + Quantization -> Zigzag -> RLE
+    def mini_jpeg_encode(self, img_gray, quality=50):
+        h, w = img_gray.shape #Original height and width of the grayscale image
+        
+        #Calculate how many extra pixels are needed so both dimensions are multiples of 8
+        pad_h = (8 - h % 8) % 8
+        pad_w = (8 - w % 8) % 8
+        padded = np.pad(img_gray, ((0, pad_h), (0, pad_w)), mode='edge')
+
+        rle_stream = [] #Store RLE pairs for the entire image
+        for i in range(0, padded.shape[0], 8):
+            for j in range(0, padded.shape[1], 8):
+                block = padded[i:i+8, j:j+8]
+                q_block = self.dct_encode(block, quality=quality)      # Ex. 6: DCT + Quantization
+                zz = self.zigzag(q_block.tolist())                     # Ex. 5: Zigzag
+                rle = self.rle_encode(zz)                              # Ex. 7: RLE
+                rle_stream.extend(rle)
+
+        return rle_stream, (h, w), padded.shape #Return encoded data and image dimensions required for reconstruction
+
+    #RLE -> Inverse Zigzag -> Dequantization + IDCT -> Image
+    #Mini-JPEG decoder following the standard JPEG decoding pipeline (ITU-T T.81) (https://www.w3.org/Graphics/JPEG/itu-t81.pdf)
+    def mini_jpeg_decode(self, rle_stream, orig_shape, padded_shape, quality=50):
+        #Decode the RLE stream to get all quantized coeff in zigzag order
+        all_coeffs = self.rle_decode(rle_stream)                       #Ex. 7: Inverse RLE
+        reconstructed = np.zeros(padded_shape, dtype=int)
+
+        idx = 0
+        for i in range(0, padded_shape[0], 8):
+            for j in range(0, padded_shape[1], 8):
+                zz = all_coeffs[idx : idx + 64]                        #Take 64 values per block
+                idx += 64
+                q_block = np.array(self.inverse_zigzag(zz))            #Ex. 5: Inverse Zigzag
+                reconstructed[i:i+8, j:j+8] = self.dct_decode(q_block, quality=quality) #Ex. 6: DCT + Quantization
+
+        #Cut the size to the original image dimensions
+        h, w = orig_shape
+        return reconstructed[:h, :w].astype(np.uint8) 
+
+    #Peak Signal-to-Noise Ratio (PSNR) between original and reconstructed images
+    #https://www.geeksforgeeks.org/python-peak-signal-to-noise-ratio-psnr/
+    def calculate_psnr(self, original, reconstructed):
+        mse = np.mean((original.astype(float) - reconstructed.astype(float)) ** 2)
+        if mse == 0:
+            return float('inf')
+        return 10 * np.log10((255.0 ** 2) / mse)
+
     
 
 
@@ -370,7 +418,7 @@ print("4:1:1:", size_411, "bytes")
 
 
 # Exercise 5: Zigzag
-print("\nExercise 5: ")
+print("\nEXERCISE 5: ")
 matrix_8x8 = [[ 1,  2,  3,  4,  5,  6,  7,  8],         # We create the 8x8 matrix (https://www.geeksforgeeks.org/python/python-matrix/)
               [ 9, 10, 11, 12, 13, 14, 15, 16],
               [17, 18, 19, 20, 21, 22, 23, 24],
@@ -500,5 +548,49 @@ Exercise 7:
 Because zigzag scanning groups all the high-frequency zeros together at the end, Run-Length Encoding (RLE)
 compresses the 64 values into just 5 (count, value) pairs: [(1, -31), (1, 1), (3, 0), (1, -1), (58, 0)].
 Decoding restores the exact original list (Matches original zigzag?: True), proving it is a lossless compression step.
+
+'''
+
+#Exercise 8: Mini-JPEG vs FFmpeg
+#grayscale image (or the Y channel) → 8x8 blocks → DCT → quantization → zigzag → RLE
+print("\nEXERCISE 8:")
+
+img_gray = cv2.imread("images/fermin.jpg", cv2.IMREAD_GRAYSCALE)
+raw_bytes = img_gray.size
+
+print("Original image shape:", img_gray.shape)
+print("Original grayscale raw size:", raw_bytes, "bytes")
+
+print("\n--- Mini-JPEG (3 Quality Factors) ---")
+for q in [90, 50, 10]:
+    rle_data, orig_shape, pad_shape = pec().mini_jpeg_encode(img_gray, quality=q)
+    rec_img = pec().mini_jpeg_decode(rle_data, orig_shape, pad_shape, quality=q)
+
+    #Each RLE pair (count, value) takes 2 bytes (1 byte for count + 1 byte for value)
+    compressed_bytes = len(rle_data) * 2
+    psnr_val = pec().calculate_psnr(img_gray, rec_img)
+
+    cv2.imwrite("ex8_results/fermin_minijpeg_q" + str(q) + ".png", rec_img)
+    print("Quality =", q, "| RLE pairs:", len(rle_data), "| Estimated bytes:", compressed_bytes, "| PSNR:", round(psnr_val, 2), "dB")
+
+print("\n--- FFmpeg Comparison ---")
+cv2.imwrite("ex8_results/fermin_gray_input.png", img_gray)
+
+#In FFmpeg, -q:v goes from 2 (best quality) to 31 (worst quality / hardest compression)
+#https://ffmpeg.org/ffmpeg.html#Main-options
+for qv in [2, 15, 31]:
+    out_jpg = "ex8_results/ffmpeg_qv" + str(qv) + ".jpg"
+    subprocess.run(["ffmpeg", "-y", "-i", "ex8_results/fermin_gray_input.png", "-vf", "format=gray", "-q:v", str(qv), out_jpg],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    ff_img = cv2.imread(out_jpg, cv2.IMREAD_GRAYSCALE)
+    ff_bytes = os.path.getsize(out_jpg)
+    ff_psnr = pec().calculate_psnr(img_gray, ff_img)
+    print("FFmpeg -q:v", qv, "| File size:", ff_bytes, "bytes | PSNR:", round(ff_psnr, 2), "dB")
+
+'''
+Lowering Mini-JPEG quality (90 -> 50 -> 10) reduces the size from 59,518 bytes (57.82 dB) down to 23,538 bytes (33.44 dB).
+However, at a similar PSNR (~33.5 dB), FFmpeg's hardest grayscale compression (-q:v 31) achieves 6,122 bytes (~3.8x smaller)
+because standard JPEG packs the RLE symbols into variable-length bit codes (Huffman coding) instead of using fixed 2-byte pairs.
 
 '''
