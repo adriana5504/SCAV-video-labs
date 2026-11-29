@@ -5,7 +5,7 @@ import matplotlib.pyplot as plt
 import subprocess
 
 # Exercise 2: RGB <-> YUV
-class ColorTranslator:
+class pec:                  # The name of the class is because we say ffmpeg as pec ^^
 
     # Following the T2 (slide 40) YCbCr formula from RGB -> BT.601 (Limited range)
     def rgb_to_yuv_limited(self, r, g, b):
@@ -58,15 +58,145 @@ class ColorTranslator:
         b = round(max(0, min(255, b)))
 
         return (r, g, b)
+    
+    # (Exercise 4)
+    def resize(self, input_path, width, height, output_path):
+            
+            subprocess.run(["ffmpeg", "-i", input_path, "-vf", f"scale={width}:{height}", output_path], shell=True)
+    
+    def resize_mitat(self, input_path, output_path):
+        
+        subprocess.run(["ffmpeg", "-i", input_path, "-vf", "scale=iw/2:ih/2", output_path], shell=True)
+
+
+    # (Exercise 5)
+    def zigzag(self, matrix):
+        length = len(matrix)
+
+        new = []
+        n = 0
+
+        while n <= length - 1:
+            i = n
+            j = 0
+
+            temp = []
+
+            while i >= 0 and j <= length - 1:
+                temp.append(matrix[i][j])
+
+                i -= 1
+                j += 1
+
+            new.append(temp)
+
+            n += 1
+
+        k = 1
+
+        while k <= length - 1:
+            i = length - 1
+            j = k
+
+            temp = []
+
+            while i >= 0 and j <= length - 1:
+                temp.append(matrix[i][j])
+
+                i -= 1
+                j += 1
+
+            new.append(temp)
+
+            k += 1
+
+        for diagonal in range(len(new)):
+            if diagonal % 2 == 1:
+                new[diagonal].reverse()
+
+        result = []
+
+        for diagonal in new:
+            for value in diagonal:
+                result.append(value)
+
+        return result
+
+    def inverse_zigzag(self, new):
+        length = 8      # Because we know it will be an 8x8 matrix
+
+        matrix = []
+
+        for i in range(length):
+            row = []
+
+            for j in range(length):
+                row.append(0)
+
+            matrix.append(row)
+
+        diagonals = []
+
+        n = 0
+
+        while n <= length - 1:
+            i = n
+            j = 0
+
+            temp = []
+
+            while i >= 0 and j <= length - 1:
+                temp.append((i, j))
+
+                i -= 1
+                j += 1
+
+            diagonals.append(temp)
+
+            n += 1
+
+        k = 1
+
+        while k <= length - 1:
+            i = length - 1
+            j = k
+
+            temp = []
+
+            while i >= 0 and j <= length - 1:
+                temp.append((i, j))
+
+                i -= 1
+                j += 1
+
+            diagonals.append(temp)
+
+            k += 1
+
+
+        for diagonal in range(len(diagonals)):
+            if diagonal % 2 == 1:
+                diagonals[diagonal].reverse()
+
+        index = 0
+
+        for diagonal in diagonals:
+            for i, j in diagonal:
+                matrix[i][j] = new[index]
+                index += 1
+
+        return matrix
+
+
 
 r, g, b = 0, 0, 255
 
 # Limited experiments
-y_limited, u_limited, v_limited = ColorTranslator().rgb_to_yuv_limited(r, g, b)
-y_full, u_full, v_full = ColorTranslator().rgb_to_yuv_full(r, g, b)
+y_limited, u_limited, v_limited = pec().rgb_to_yuv_limited(r, g, b)
+y_full, u_full, v_full = pec().rgb_to_yuv_full(r, g, b)
 
-r_new_limited, g_new_limited, b_new_limited = ColorTranslator().yuv_to_rgb_limited(y_limited, u_limited, v_limited)
-r_new_full, g_new_full, b_new_full = ColorTranslator().yuv_to_rgb_full(y_full, u_full, v_full)
+r_new_limited, g_new_limited, b_new_limited = pec().yuv_to_rgb_limited(y_limited, u_limited, v_limited)
+r_new_full, g_new_full, b_new_full = pec().yuv_to_rgb_full(y_full, u_full, v_full)
 
 # Since the results we get differ by some decimals, we have to round the values to the nearest integer for comparison taking into account that the values must be in [0, 255]
 print("\nEXERCISE 2:")
@@ -161,19 +291,101 @@ print("4:1:1:", size_411, "bytes")
 
 # To automate the process, we can use the subprocess library (import subprocess) from https://www.geeksforgeeks.org/python/executing-shell-commands-with-python/
 
-class ResizeImage:  
-    
+# We have added the functions to the already created class.
+'''
     def resize(self, input_path, width, height, output_path):
-        
-        subprocess.run(["ffmpeg", "-i", input_path, "-vf", f"scale={width}:{height}", output_path], shell=True)
-
+            
+            subprocess.run(["ffmpeg", "-i", input_path, "-vf", f"scale={width}:{height}", output_path], shell=True)
+    
     def resize_mitat(self, input_path, output_path):
         
         subprocess.run(["ffmpeg", "-i", input_path, "-vf", "scale=iw/2:ih/2", output_path], shell=True)
-
-    # Podriem crear més funcions...
-
+'''
 
 
 # Exercise 5: Zigzag
+print("\nExercise 5: ")
+matrix_8x8 = [[ 1,  2,  3,  4,  5,  6,  7,  8],         # We create the 8x8 matrix (https://www.geeksforgeeks.org/python/python-matrix/)
+              [ 9, 10, 11, 12, 13, 14, 15, 16],
+              [17, 18, 19, 20, 21, 22, 23, 24],
+              [25, 26, 27, 28, 29, 30, 31, 32],
+              [33, 34, 35, 36, 37, 38, 39, 40],
+              [41, 42, 43, 44, 45, 46, 47, 48],
+              [49, 50, 51, 52, 53, 54, 55, 56],
+              [57, 58, 59, 60, 61, 62, 63, 64]]
 
+rows = len(matrix_8x8)
+columns = len(matrix_8x8[0])
+print(rows)
+print(columns)
+
+# From https://www.reddit.com/r/learnpython/comments/pgkzzl/how_do_i_get_all_the_diagonals_from_a_matrix/
+
+length = len(matrix_8x8)
+
+new = []
+n = 0
+
+while n <= length - 1:
+    i = n
+    j = 0
+
+    temp = []
+
+    while i >= 0 and j <= length - 1:
+        temp.append(matrix_8x8[i][j])
+
+        i -= 1
+        j += 1
+
+    new.append(temp)
+
+    n += 1
+
+k = 1
+
+while k <= length - 1:
+    i = length - 1
+    j = k
+
+    temp = []
+
+    while i >= 0 and j <= length - 1:
+        temp.append(matrix_8x8[i][j])
+
+        i -= 1
+        j += 1
+
+    new.append(temp)
+
+    k += 1
+
+print(new)
+
+# With this approach, we obtain [[1], [9, 2], [17, 10, 3], [25, 18, 11, 4], [33, 26, 19, 12, 5], [41, 34, 27, 20, 13, 6], [49, 42, 35, 28, 21, 14, 7], [57, 50, 43, 36, 29, 22, 15, 8], [58, 51, 44, 37, 30, 23, 16], [59, 52, 45, 38, 31, 24], [60, 53, 46, 39, 32], [61, 54, 47, 40], [62, 55, 48], [63, 56], [64]]
+# Not exactly the zigzag (serpentine) order. So we have to reverse the 2nd, 4th, 6th, etc. diagonal (the ones that go down) -> even
+
+for diagonal in range(len(new)):
+    if diagonal % 2 == 1:
+        new[diagonal].reverse()
+
+print("\n", new)
+
+# We implemented in the created class.
+# Now we do the inverse zigzag function -> direcly in the class
+
+print("\nChecking the functions:")
+
+print(matrix_8x8, "\n")
+
+zigzag_result = pec().zigzag(matrix_8x8)
+print(zigzag_result)
+
+print("\n", pec().inverse_zigzag(zigzag_result))
+
+'''
+This zigzag (serpentine) order is from the CAVLC entropy coding, that is specifically applied to encode residual DCT coefficient blocks in zigzag order after quantization. 
+It orders the quantized transform coefficients from low to high spatial frequencies, so the many high-frequency zeros tend to be grouped together and can be compressed efficiently with run-length/entropy coding.
+'''
+
+# Execise 6: DCT + Quantization
