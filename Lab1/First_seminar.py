@@ -223,6 +223,34 @@ class pec:                  # The name of the class is because we say ffmpeg as 
         reconstructed = idctn(dequantized, type=2, norm='ortho') + 128.0 #
         return np.clip(np.round(reconstructed), 0, 255).astype(int)
 
+    # (Exercise 7) Run-Length Encoding (RLE): https://en.wikipedia.org/wiki/Run-length_encoding
+    def rle_encode(self, data):
+        if not data:
+            return []
+
+        encoded = []
+        count = 1
+        current = data[0]
+
+        for value in data[1:]:
+            if value == current:
+                count += 1
+            else:
+                encoded.append((count, int(current)))
+                current = value
+                count = 1
+
+        #Add the last run
+        encoded.append((count, int(current)))
+        return encoded
+
+    # Decode RLE data back to the original sequence
+    def rle_decode(self, encoded_data):
+        decoded = []
+        for count, value in encoded_data:
+            decoded.extend([value] * count)
+        return decoded
+
     
 
 
@@ -440,7 +468,7 @@ for q in [90, 50, 10]:
     encoded = pec().dct_encode(block_8x8, quality=q)
     decoded = pec().dct_decode(encoded, quality=q)
     
-    print(f"\n--- Quality = {q} ---")
+    print("\n--- Quality =", q, "---")
     print("Quantized DCT coefficients:\n", encoded)
     print("Reconstructed 8x8 block:\n", decoded)
 
@@ -449,5 +477,28 @@ As the quality factor decreases (from 90 to 50 and 10), the scaling factor incre
 in the quantization table, especially in the bottom-right region, which corresponds to high spatial frequencies.
 Larger quantization divisors force high-frequency coefficients to round to zero (leaving only the DC value -6 at quality 10),
 removing fine details and turning the reconstructed block into a uniform 68.
+
+'''
+
+# Exercise 7: Run-Length Encoding (RLE)
+print("\nEXERCISE 7:")
+
+# We use the quantized block at quality 50 from Exercise 6
+quantized_50 = pec().dct_encode(block_8x8, quality=50)
+zigzag_50 = pec().zigzag(quantized_50)
+
+rle_encoded = pec().rle_encode(zigzag_50)
+rle_decoded = pec().rle_decode(rle_encoded)
+
+print("Zigzag output (64 values):\n", zigzag_50)
+print("\nRLE encoded (count, value):\n", rle_encoded)
+print("\nCompression: from", len(zigzag_50), "values to", len(rle_encoded), "pairs")
+print("Matches original zigzag?:", zigzag_50 == rle_decoded)
+
+'''
+Exercise 7:
+Because zigzag scanning groups all the high-frequency zeros together at the end, Run-Length Encoding (RLE)
+compresses the 64 values into just 5 (count, value) pairs: [(1, -31), (1, 1), (3, 0), (1, -1), (58, 0)].
+Decoding restores the exact original list (Matches original zigzag?: True), proving it is a lossless compression step.
 
 '''
