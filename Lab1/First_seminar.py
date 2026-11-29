@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 import matplotlib.pyplot as plt
 import subprocess
-
+from scipy.fft import dctn, idctn
 # Exercise 2: RGB <-> YUV
 class pec:                  # The name of the class is because we say ffmpeg as pec ^^
 
@@ -187,6 +187,44 @@ class pec:                  # The name of the class is because we say ffmpeg as 
 
         return matrix
 
+    #Official standard JPEG quantization table for luminance (Y) (https://en.wikipedia.org/wiki/JPEG#Quantization)
+    JPEG_LUMA_TABLE = np.array([
+        [16, 11, 10, 16,  24,  40,  51,  61],
+        [12, 12, 14, 19,  26,  58,  60,  55],
+        [14, 13, 16, 24,  40,  57,  69,  56],
+        [14, 17, 22, 29,  51,  87,  80,  62],
+        [18, 22, 37, 56,  68, 109, 103,  77],
+        [24, 35, 55, 64,  81, 104, 113,  92],
+        [49, 64, 78, 87, 103, 121, 120, 101],
+        [72, 92, 95, 98, 112, 100, 103,  99]
+    ], dtype=float)
+
+    # # IJG (Independent JPEG Group) quality scaling formula:
+    # https://stackoverflow.com/questions/29215879/how-can-i-generalize-the-quantization-matrix-in-jpeg-compression
+    def get_qtable(self, quality):
+        quality = max(1, min(100, quality))
+        scale = (5000 / quality) if quality < 50 else (200 - 2 * quality)
+        q_table = np.floor((self.JPEG_LUMA_TABLE * scale + 50) / 100)
+        q_table[q_table < 1] = 1
+        return q_table 
+
+    # Function that takes a block of pixels and returns the quantized DCT coefficients
+    def dct_encode(self, block, quality=50):
+        shifted = np.array(block, dtype=float) - 128.0      
+        dct_coeffs = dctn(shifted, type=2, norm='ortho')     
+        q_table = self.get_qtable(quality)                   
+        quantized = np.round(dct_coeffs / q_table).astype(int) 
+        return quantized
+
+    # Function that takes quantized DCT coefficients and returns the reconstructed block of pixels
+    def dct_decode(self, quantized_block, quality=50):
+        q_table = self.get_qtable(quality)
+        dequantized = quantized_block * q_table              
+        reconstructed = idctn(dequantized, type=2, norm='ortho') + 128.0 #
+        return np.clip(np.round(reconstructed), 0, 255).astype(int)
+
+    
+
 
 
 r, g, b = 0, 0, 255
@@ -225,7 +263,7 @@ print(r_new_full, g_new_full, b_new_full)
 # ffmpeg -i images/fermin.jpg -pix_fmt yuv420p ex3_results/fermin_420.yuv
 # etc.
 print("\nEXERCISE 3:")
-path = "C:/SCAV/video-coding-materials/Lab1/ex3_results/"
+path = "ex3_results/"
 
 # To get the size of the file we use: https://docs.python.org/3/library/os.path.html#os.path.getsize:~:text=os%2Epath%2Egetsize,inaccessible
 size_444 = os.path.getsize(path + "fermin_444.yuv")
@@ -389,3 +427,27 @@ It orders the quantized transform coefficients from low to high spatial frequenc
 '''
 
 # Execise 6: DCT + Quantization
+
+print("\nEXERCISE 6:")
+
+img_gray = cv2.imread("images/fermin.jpg", cv2.IMREAD_GRAYSCALE)
+h, w = img_gray.shape
+block_8x8 = img_gray[h//2 : h//2 + 8, w//2 : w//2 + 8]
+
+print("Original 8x8 block:\n", block_8x8)
+
+for q in [90, 50, 10]:
+    encoded = pec().dct_encode(block_8x8, quality=q)
+    decoded = pec().dct_decode(encoded, quality=q)
+    
+    print(f"\n--- Quality = {q} ---")
+    print("Quantized DCT coefficients:\n", encoded)
+    print("Reconstructed 8x8 block:\n", decoded)
+
+'''
+As the quality factor decreases (from 90 to 50 and 10), the scaling factor increases the values 
+in the quantization table, especially in the bottom-right region, which corresponds to high spatial frequencies.
+Larger quantization divisors force high-frequency coefficients to round to zero (leaving only the DC value -6 at quality 10),
+removing fine details and turning the reconstructed block into a uniform 68.
+
+'''
