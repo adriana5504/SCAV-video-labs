@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 import matplotlib.pyplot as plt
 import subprocess
+import pywt
 from scipy.fft import dctn, idctn
 # Exercise 2: RGB <-> YUV
 class pec:                  # The name of the class is because we say ffmpeg as pec ^^
@@ -299,6 +300,24 @@ class pec:                  # The name of the class is because we say ffmpeg as 
             return float('inf')
         return 10 * np.log10((255.0 ** 2) / mse)
 
+    import pywt
+
+# Exercise 9: DWT (Discrete Wavelet Transform) Codec
+# PyWavelets 2D DWT documentation: https://pywavelets.readthedocs.io/en/latest/ref/2d-dwt-and-idwt.html
+class dwt_codec:
+    def __init__(self, wavelet='haar'):
+        self.wavelet = wavelet
+
+    def encode(self, img_gray):
+        #2D DWT decomposes the image into 4 subbands: Approximation (LL) and Details (LH, HL, HH)
+        LL, (LH, HL, HH) = pywt.dwt2(img_gray.astype(float), self.wavelet)
+        return LL, LH, HL, HH
+
+    def decode(self, LL, LH, HL, HH):
+        #Inverse 2D DWT reconstructs the original image from the 4 subbands
+        reconstructed = pywt.idwt2((LL, (LH, HL, HH)), self.wavelet)
+        return np.clip(np.round(reconstructed), 0, 255).astype(np.uint8)
+
     
 
 
@@ -594,3 +613,113 @@ However, at a similar PSNR (~33.5 dB), FFmpeg's hardest grayscale compression (-
 because standard JPEG packs the RLE symbols into variable-length bit codes (Huffman coding) instead of using fixed 2-byte pairs.
 
 '''
+
+#Exercise 9: DWT: JPEG vs JPEG2000 battle
+print("\nEXERCISE 9:")
+img_gray = cv2.imread("images/fermin.jpg", cv2.IMREAD_GRAYSCALE)
+
+#DWT Encode, Decode & Show Subbands (LL, LH, HL, HH)
+codec = dwt_codec(wavelet='haar')
+LL, LH, HL, HH = codec.encode(img_gray)
+reconstructed_dwt = codec.decode(LL, LH, HL, HH)
+
+print("DWT exact reconstruction?", np.array_equal(img_gray, reconstructed_dwt))
+
+fig, axes = plt.subplots(2, 2, figsize=(8, 8))
+axes[0, 0].imshow(LL, cmap='gray')
+axes[0, 0].set_title("LL (Approximation)")
+axes[0, 1].imshow(LH, cmap='gray')
+axes[0, 1].set_title("LH (Horizontal details)")
+axes[1, 0].imshow(HL, cmap='gray')
+axes[1, 0].set_title("HL (Vertical details)")
+axes[1, 1].imshow(HH, cmap='gray')
+axes[1, 1].set_title("HH (Diagonal details)")
+for ax in axes.flat:
+    ax.axis('off')
+plt.tight_layout()
+plt.savefig("ex9_results/dwt_subbands.png")
+plt.close()
+
+#Compress the same image to JPEG and JPEG2000 at the same small file size
+jpeg_out = "ex9_results/battle_jpeg.jpg"
+subprocess.run(["ffmpeg", "-y", "-i", "images/fermin.jpg", "-q:v", "31", jpeg_out],
+               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+jpeg_size = os.path.getsize(jpeg_out)
+
+#Find the compression_level in JPEG2000 (libopenjpeg) that matches the JPEG file size. https://ffmpeg.org/ffmpeg-codecs.html#libopenjpeg
+#Using -pix_fmt rgb24 so OpenCV can read the .jp2 file directly 
+jp2_out = "ex9_results/battle_jpeg2000.jp2"
+best_diff = float('inf')
+best_lvl = 1
+for lvl in [60, 80, 100, 120, 140, 160, 180]:
+    temp_jp2 = "ex9_results/temp.jp2"
+    subprocess.run(["ffmpeg", "-y", "-i", "images/fermin.jpg", "-c:v", "libopenjpeg", "-pix_fmt", "rgb24", "-compression_level", str(lvl), temp_jp2],
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if os.path.exists(temp_jp2):
+        diff = abs(os.path.getsize(temp_jp2) - jpeg_size)
+        if diff < best_diff:
+            best_diff = diff
+            best_lvl = lvl
+            os.replace(temp_jp2, jp2_out)
+
+if os.path.exists("ex9_results/temp.jp2"):
+    os.remove("ex9_results/temp.jp2")
+
+jp2_size = os.path.getsize(jp2_out)
+print("JPEG file size:", jpeg_size, "bytes")
+print("JPEG2000 file size (compression_level=" + str(best_lvl) + "):", jp2_size, "bytes")
+
+#Compare PSNR and SSIM using FFmpeg filters
+#FFmpeg PSNR filter: https://ffmpeg.org/ffmpeg-filters.html#psnr
+#FFmpeg SSIM filter: https://ffmpeg.org/ffmpeg-filters.html#ssim
+print("\n--- FFmpeg PSNR & SSIM Metrics ---")
+for name, path, size in [("JPEG", jpeg_out, jpeg_size), ("JPEG2000", jp2_out, jp2_size)]:
+    res = subprocess.run(
+        ["ffmpeg", "-i", path, "-i", "images/fermin.jpg", "-lavfi", "[0:v][1:v]psnr;[0:v][1:v]ssim", "-f", "null", "-"],
+        capture_output=True, text=True
+    )
+    psnr_avg = ""
+    ssim_all = ""
+    for line in res.stderr.splitlines():
+        if "Parsed_psnr" in line:
+            psnr_avg = round(float(line.split("average:")[1].split()[0]), 2)
+        if "Parsed_ssim" in line:
+            ssim_all = round(float(line.split("All:")[1].split()[0]), 4)
+
+    print(name, "| File size:", size, "bytes | PSNR:", psnr_avg, "dB | SSIM:", ssim_all)
+
+#Save side-by-side comparison + zoomed crop to inspect artifacts
+orig_rgb = cv2.cvtColor(cv2.imread("images/fermin.jpg"), cv2.COLOR_BGR2RGB)
+jpeg_rgb = cv2.cvtColor(cv2.imread(jpeg_out), cv2.COLOR_BGR2RGB)
+jp2_rgb = cv2.cvtColor(cv2.imread(jp2_out), cv2.COLOR_BGR2RGB)
+
+h, w, _ = orig_rgb.shape
+crop_slice = (slice(h//3, h//3 + 120), slice(w//3, w//3 + 120))
+
+fig, axes = plt.subplots(2, 3, figsize=(12, 8))
+titles = ["Original", "JPEG (" + str(jpeg_size) + " B)", "JPEG2000 (" + str(jp2_size) + " B)"]
+imgs = [orig_rgb, jpeg_rgb, jp2_rgb]
+
+for idx in range(3):
+    axes[0, idx].imshow(imgs[idx])
+    axes[0, idx].set_title(titles[idx])
+    axes[0, idx].axis('off')
+    axes[1, idx].imshow(imgs[idx][crop_slice])
+    axes[1, idx].set_title("Zoomed (" + titles[idx] + ")")
+    axes[1, idx].axis('off')
+
+plt.tight_layout()
+plt.savefig("ex9_results/jpeg_vs_jp2_artifacts.png")
+plt.close()
+
+'''
+One paragraph: if JPEG2000 wins… why is the whole world still using JPEG?
+
+At a similar file size (around 6,000 bytes), JPEG2000 gets better PSNR (34.21 dB vs 33.98 dB) and SSIM (0.9489 vs 0.9367) than standard JPEG.
+In the zoomed images, JPEG shows clear 8x8 square blocks (blocking) around the collar and the nike logo, while JPEG2000 keeps the edges smooth.
+Even though JPEG2000 looks better, the whole world still uses standard JPEG because JPEG was already everywhere before JPEG2000 was created.
+Also, JPEG2000 is more expensive (computationaly speaking), and had patent doubts at the beginning,
+and web browsers like Chrome an d Firefox never added native support for processing it.
+
+'''
+
