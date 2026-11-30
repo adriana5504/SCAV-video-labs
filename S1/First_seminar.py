@@ -4,9 +4,9 @@ import numpy as np
 import matplotlib.pyplot as plt
 import subprocess
 import pywt
-from scipy.fft import dctn, idctn
+from scipy.fft import dctn, idctn   # from https://docs.scipy.org/doc/scipy/tutorial/fft.html#type-i-dct:~:text=from%20scipy%2Efft%20import%20dct%2C%20idct
 
-# Exercise 2: RGB <-> YUV
+
 class pec:                  # The name of the class is because we say ffmpeg as pec ^^
 
     # Following the T2 (slide 40) YCbCr formula from RGB -> BT.601 (Limited range)
@@ -189,6 +189,7 @@ class pec:                  # The name of the class is because we say ffmpeg as 
 
         return matrix
 
+    # Ex6.
     #Official standard JPEG quantization table for luminance (Y) (https://en.wikipedia.org/wiki/JPEG#Quantization)
     JPEG_LUMA_TABLE = np.array([
         [16, 11, 10, 16,  24,  40,  51,  61],
@@ -301,7 +302,6 @@ class pec:                  # The name of the class is because we say ffmpeg as 
             return float('inf')
         return 10 * np.log10((255.0 ** 2) / mse)
 
-    import pywt
 
 # Exercise 9: DWT (Discrete Wavelet Transform) Codec
 # PyWavelets 2D DWT documentation: https://pywavelets.readthedocs.io/en/latest/ref/2d-dwt-and-idwt.html
@@ -321,7 +321,7 @@ class dwt_codec:
 
     
 
-
+# Exercise 2: RGB <-> YUV
 
 r, g, b = 0, 0, 255
 
@@ -720,7 +720,7 @@ At a similar file size (around 6,000 bytes), JPEG2000 gets better PSNR (34.21 dB
 In the zoomed images, JPEG shows clear 8x8 square blocks (blocking) around the collar and the nike logo, while JPEG2000 keeps the edges smooth.
 Even though JPEG2000 looks better, the whole world still uses standard JPEG because JPEG was already everywhere before JPEG2000 was created.
 Also, JPEG2000 is more expensive (computationaly speaking), and had patent doubts at the beginning,
-and web browsers like Chrome an d Firefox never added native support for processing it.
+and web browsers like Chrome and Firefox never added native support for processing it.
 
 '''
 
