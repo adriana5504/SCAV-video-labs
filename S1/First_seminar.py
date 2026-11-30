@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 import subprocess
 import pywt
 from scipy.fft import dctn, idctn
+
 # Exercise 2: RGB <-> YUV
 class pec:                  # The name of the class is because we say ffmpeg as pec ^^
 

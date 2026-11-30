@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 # Run from repository root: pytest
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "Lab1"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "S1"))
 from First_seminar import pec, dwt_codec
 
 @pytest.fixture
