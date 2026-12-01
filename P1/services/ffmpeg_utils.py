@@ -2,21 +2,41 @@ import subprocess
 import tempfile
 import json
 from pathlib import Path
+import httpx
+import os
 
 class FFmpegUtils:
+    def __init__(self):
+        # When running with docker-compose, this points to http://ffmpeg:8001
+        self.service_url = os.getenv("FFMPEG_SERVICE_URL")
+
     # (Exercise 4)
     # Chat suggested us to change our previous implementation to this:
     def resize(self, input_path, width, height, output_path):
+        if self.service_url:
+            response = httpx.post(
+                f"{self.service_url}/resize",
+                json={
+                    "input_path": str(input_path),
+                    "width": width,
+                    "height": height,
+                    "output_path": str(output_path),
+                },
+                timeout=30.0,
+            )
+            response.raise_for_status()
+            return str(output_path)
+
         subprocess.run(
             [
                 "ffmpeg",
-                "-y",       # allows FFmpeg to overwrite an existing output file without asking for confirmation
+                "-y",       #allows FFmpeg to overwrite an existing output file without asking for confirmation
                 "-i", str(input_path),
                 "-vf", f"scale={width}:{height}",
-                "-frames:v", "1",   # processes one image frame
-                str(output_path)    # makes it convenient for the endpoint to know where the processed image is saved
+                "-frames:v", "1",   #processes one image frame
+                str(output_path)    #makes it convenient for the endpoint to know where the processed image is saved
             ],
-            check=True  # raises an exception if FFmpeg exits unsuccessfully, making debugging easier
+            check=True  #raises an exception if FFmpeg exits unsuccessfully, making debugging easier
         )
 
         return str(output_path)
@@ -29,6 +49,20 @@ class FFmpegUtils:
     # Alomillor hauriem d'afegir alguna nova funció perque es user pugui elegir per quant vol disminuir o augmentar sa resolucio de sa imatge
 
     def chroma_subsampling(self, input_path, mode, output_path):
+
+        if self.service_url:
+            response = httpx.post(
+                f"{self.service_url}/chroma",
+                json={
+                    "input_path": str(input_path),
+                    "mode": mode,
+                    "output_path": str(output_path),
+                },
+                timeout=30.0,
+            )
+            response.raise_for_status()
+            return str(output_path)
+        
         """
         Apply chroma subsampling using FFmpeg.
 

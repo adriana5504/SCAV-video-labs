@@ -1,0 +1,8 @@
+For communicating the container with the ffmpeg API, we have choosen a solution that combines 
+a shared volume ('\data') wiht a light HTTP internal server in the processing container. We have
+choose this because the complexity in the structure is very reduced compared to other options 
+that could be proposed like a queue of messages, also, the comunication is more direct.
+
+Because we recieve the state of the HTTP execution instantly, the API can capture and generate
+errors of ffmpeg in real time informing the user. In the other hand, using the shared volume
+avoids sending tough videos in the internal network between containers.

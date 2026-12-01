@@ -9,6 +9,7 @@ import numpy as np
 
 import json
 import math
+import httpx
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
@@ -124,7 +125,8 @@ async def resize_endpoint(
         )
 
     # Create temporary input and output files
-    with tempfile.TemporaryDirectory() as temp_dir:
+    shared_dir = Path("/data") if Path("/data").is_dir() else None
+    with tempfile.TemporaryDirectory(dir=shared_dir) as temp_dir:
 
         input_path = Path(temp_dir) / "input.png"
         output_path = Path(temp_dir) / "resized.png"
@@ -142,7 +144,7 @@ async def resize_endpoint(
                 height,
                 output_path
             )
-        except (subprocess.CalledProcessError, FileNotFoundError) as error:
+        except (subprocess.CalledProcessError, FileNotFoundError, httpx.HTTPError) as error:
             raise HTTPException(
                 status_code=500,
                 detail=f"FFmpeg resizing failed: {error}"
@@ -187,7 +189,8 @@ async def chroma_endpoint(
         )
 
     # Create temporary files
-    with tempfile.TemporaryDirectory() as temp_dir:
+    shared_dir = Path("/data") if Path("/data").is_dir() else None
+    with tempfile.TemporaryDirectory(dir=shared_dir) as temp_dir:
 
         input_path = Path(temp_dir) / "input.png"
         output_path = Path(temp_dir) / "chroma.png"
@@ -209,7 +212,7 @@ async def chroma_endpoint(
                 output_path
             )
 
-        except (subprocess.CalledProcessError, FileNotFoundError) as error:
+        except (subprocess.CalledProcessError, FileNotFoundError, httpx.HTTPError) as error:
             raise HTTPException(
                 status_code=500,
                 detail=f"FFmpeg chroma subsampling failed: {error}"
