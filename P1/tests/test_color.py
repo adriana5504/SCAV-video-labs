@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from P1.services import pec, dwt_codec
+from P1.services import pec
 
 
 @pytest.fixture

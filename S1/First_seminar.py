@@ -359,7 +359,7 @@ print(r_new_full, g_new_full, b_new_full)
 # ffmpeg -i images/fermin.jpg -pix_fmt yuv420p ex3_results/fermin_420.yuv
 # etc.
 print("\nEXERCISE 3:")
-path = "ex3_results/"
+path = "C:/SCAV/video-coding-materials/S1/ex3_results/"
 
 # To get the size of the file we use: https://docs.python.org/3/library/os.path.html#os.path.getsize:~:text=os%2Epath%2Egetsize,inaccessible
 size_444 = os.path.getsize(path + "fermin_444.yuv")
@@ -526,7 +526,7 @@ It orders the quantized transform coefficients from low to high spatial frequenc
 
 print("\nEXERCISE 6:")
 
-img_gray = cv2.imread("images/fermin.jpg", cv2.IMREAD_GRAYSCALE)
+img_gray = cv2.imread("C:/SCAV/video-coding-materials/S1/images/fermin.jpg", cv2.IMREAD_GRAYSCALE)
 h, w = img_gray.shape
 block_8x8 = img_gray[h//2 : h//2 + 8, w//2 : w//2 + 8]
 

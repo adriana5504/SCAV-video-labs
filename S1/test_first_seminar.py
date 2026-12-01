@@ -5,7 +5,7 @@ import pytest
 
 # Run from repository root: pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "S1"))
-from copy_of_First_seminar import pec, dwt_codec
+from First_seminar import pec, dwt_codec
 
 @pytest.fixture
 def codec():

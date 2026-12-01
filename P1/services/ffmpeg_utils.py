@@ -1,14 +1,75 @@
 import subprocess
+import tempfile
+import json
+from pathlib import Path
 
 class FFmpegUtils:
     # (Exercise 4)
+    # Chat suggested us to change our previous implementation to this:
     def resize(self, input_path, width, height, output_path):
-            
-            subprocess.run(["ffmpeg", "-i", input_path, "-vf", f"scale={width}:{height}", output_path], shell=True)
-    
+        subprocess.run(
+            [
+                "ffmpeg",
+                "-y",       # allows FFmpeg to overwrite an existing output file without asking for confirmation
+                "-i", str(input_path),
+                "-vf", f"scale={width}:{height}",
+                "-frames:v", "1",   # processes one image frame
+                str(output_path)    # makes it convenient for the endpoint to know where the processed image is saved
+            ],
+            check=True  # raises an exception if FFmpeg exits unsuccessfully, making debugging easier
+        )
+
+        return str(output_path)
+
+
     def resize_mitat(self, input_path, output_path):
         
         subprocess.run(["ffmpeg", "-i", input_path, "-vf", "scale=iw/2:ih/2", output_path], shell=True)
 
-
     # Alomillor hauriem d'afegir alguna nova funció perque es user pugui elegir per quant vol disminuir o augmentar sa resolucio de sa imatge
+
+    def chroma_subsampling(self, input_path, mode, output_path):
+        """
+        Apply chroma subsampling using FFmpeg.
+
+        Supported modes: 4:4:4, 4:2:2, 4:2:0.
+        Input: image file path.
+        Output: reconstructed image file (e.g. PNG).
+
+        Sources:
+        https://ffmpeg.org/ffmpeg.html
+        https://ffmpeg.org/ffmpeg-formats.html#rawvideo
+        """
+
+        # Associate each chroma mode with its FFmpeg pixel format
+        formats = {
+            "4:4:4": "yuv444p",
+            "4:2:2": "yuv422p",
+            "4:2:0": "yuv420p",
+            "4:1:1": "yuv411p",
+        }
+
+        if mode not in formats:
+            raise ValueError("Unsupported chroma subsampling mode")
+
+        pixel_format = formats[mode]
+
+        # Obtain original image dimensions with FFprobe
+        probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", str(input_path)], capture_output=True, text=True, check=True)
+
+        info = json.loads(probe.stdout)
+        width = info["streams"][0]["width"]
+        height = info["streams"][0]["height"]
+
+        # Raw YUV is an intermediate file, removed automatically afterwards
+        with tempfile.TemporaryDirectory() as temp_dir:
+
+            raw_path = str(Path(temp_dir) / "image.yuv")
+
+            # Step 1: Convert input image into raw YUV
+            subprocess.run(["ffmpeg", "-y", "-i", str(input_path), "-frames:v", "1", "-pix_fmt", pixel_format, "-f", "rawvideo", raw_path], check=True)
+
+            # Step 2: Convert raw YUV back into a viewable image
+            subprocess.run(["ffmpeg", "-y", "-f", "rawvideo", "-pixel_format", pixel_format, "-video_size", f"{width}x{height}", "-i", raw_path, "-frames:v", "1", str(output_path)], check=True)
+
+        return str(output_path)

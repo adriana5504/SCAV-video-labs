@@ -1,7 +1,7 @@
 import cv2
 import numpy as np
 import matplotlib.pyplot as plt
-from first_seminar import ColorTranslator
+from First_seminar import pec
 
 # To prove visually if the conversion is done correctly.
 
@@ -23,7 +23,7 @@ for i in range(height):
 
         r, g, b = img[i, j]
 
-        y, u, v = ColorTranslator().rgb_to_yuv_limited(r, g, b)
+        y, u, v = pec().rgb_to_yuv_limited(r, g, b)
 
         img_yuv[i, j] = (y, u, v)
 
@@ -46,7 +46,7 @@ for i in range(height):
 
         y, u, v = img_yuv[i, j]
 
-        r, g, b = ColorTranslator().yuv_to_rgb_limited(int(y), int(u), int(v))
+        r, g, b = pec().yuv_to_rgb_limited(int(y), int(u), int(v))
 
         img_rgb[i, j] = (r, g, b)
 
