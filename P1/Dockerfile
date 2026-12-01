@@ -3,6 +3,9 @@ FROM python:3.12-slim
 # Set the working directory to the parent of P1
 WORKDIR /workspace
 
+# Install FFmpeg (needed by FFmpegUtils for resize and chroma endpoints)
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+
 # Install dependencies
 COPY requirements.txt ./P1/requirements.txt
 RUN pip install --no-cache-dir -r P1/requirements.txt

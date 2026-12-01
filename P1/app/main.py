@@ -7,12 +7,18 @@ from typing import Literal
 import cv2
 import numpy as np
 
+import json
+import math
+
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from P1.services.color import Color
 from P1.services.ffmpeg_utils import FFmpegUtils
+
+from P1.services.jpeg.codec import MiniJPEGCodec
+from P1.services.metrics import ImageMetrics
 
 app = FastAPI(title="Practice 1 - JPEG as a Service")
 
@@ -226,3 +232,38 @@ async def chroma_endpoint(
                 'attachment; filename="chroma.png"'
         }
     )
+
+#4th endpoint: Mini-JPEG encode (returns size and PSNR)
+@app.post("/jpeg/encode")
+async def jpeg_encode_endpoint(
+    file: UploadFile = File(...),
+    quality: int = Form(50, ge=1, le=100)
+):
+    image = await read_image(file)
+
+    #Convert BGR image to grayscale as MiniJPEGCodec expects it
+    img_gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+
+    #Encode and decode using S1 MiniJPEGCodec
+    codec = MiniJPEGCodec()
+    rle_stream, orig_shape, padded_shape = codec.mini_jpeg_encode(img_gray, quality=quality)
+    reconstructed = codec.mini_jpeg_decode(rle_stream, orig_shape, padded_shape, quality=quality)
+
+    #Calculate PSNR using S1 ImageMetrics
+    metrics = ImageMetrics()
+    psnr_value = metrics.calculate_psnr(img_gray, reconstructed)
+    psnr_out = None if math.isinf(psnr_value) else round(float(psnr_value), 4)
+
+    #Calculate original and compressed sizes
+    original_size_bytes = int(img_gray.nbytes)
+    rle_pairs_count = len(rle_stream)
+    compressed_size_bytes = len(json.dumps(rle_stream).encode("utf-8"))
+
+    return { #What we see in the output of the endpoint (response)
+        "quality": quality,
+        "original_shape": list(orig_shape),
+        "original_size_bytes": original_size_bytes,
+        "rle_pairs_count": rle_pairs_count,
+        "compressed_size_bytes": compressed_size_bytes,
+        "psnr_db": psnr_out
+    }
