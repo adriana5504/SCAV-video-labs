@@ -270,3 +270,43 @@ async def jpeg_encode_endpoint(
         "compressed_size_bytes": compressed_size_bytes,
         "psnr_db": psnr_out
     }
+
+# 5th endpoint: POST /battle: JPEG vs JPEG2000
+@app.post("/battle")
+async def battle_endpoint(
+    file: UploadFile = File(...),
+    target_size_bytes: int = Form(..., gt=0)
+):
+    image_bytes = await file.read()
+
+    if not image_bytes:
+        raise HTTPException(
+            status_code=400,
+            detail="Empty image file"
+        )
+
+    image_array = np.frombuffer(image_bytes, dtype=np.uint8)
+    image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
+
+    if image is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid or unsupported image"
+        )
+
+    shared_dir = Path("/data") if Path("/data").is_dir() else None
+    with tempfile.TemporaryDirectory(dir=shared_dir) as temp_dir:
+        input_path = Path(temp_dir) / "input.png"
+        cv2.imwrite(str(input_path), image)
+
+        ffmpeg = FFmpegUtils()
+        try:
+            result = ffmpeg.battle(input_path, target_size_bytes)
+        except (subprocess.CalledProcessError, FileNotFoundError, httpx.HTTPError, RuntimeError) as error:
+            raise HTTPException(
+                status_code=500,
+                detail=f"JPEG vs JPEG2000 battle failed: {error}"
+            ) from error
+
+    return result
+

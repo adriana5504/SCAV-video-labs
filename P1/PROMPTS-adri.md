@@ -52,11 +52,43 @@
 * **Prompt 14:**
   > `FFmpeg chroma subsampling failed: [Errno 2] No such file or directory: 'ffprobe'`
 
+## Ejercicio 6: Implementación y depuración de `POST /battle` (JPEG vs JPEG2000)
+
+* **Prompt 16:**
+  > Vale, ahora seguimos con el ej6: `POST /battle` [...] ¿Qué tengo que hacer?
+
+* **Prompt 17:**
+  > ¿Puedes explicarme y traducirme este ejercicio? `POST /battle` [...]
+
+* **Prompt 18:**
+  > ¿Puedes ayudarme a crear el endpoint? Supongo que te tendré que mandar lo del seminario 1 si ya no lo tienes
+
+* **Prompt 19:**
+  > [Código completo del Seminario 1 (Ejercicio 9), `P1/services/metrics.py` y `P1/ffmpeg/server.py`]
+
+* **Prompt 20:**
+  > `PS C:\Users\Usuario\Desktop\LabsSCAV> docker compose up --build` -> `no configuration file provided: not found`
+
+* **Prompt 21:**
+  > `failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine`
+
+* **Prompt 22:**
+  > He tenido este error en el header: `JPEG vs JPEG2000 battle failed: Server error '500 Internal Server Error' for url 'http://ffmpeg:8001/battle'`
+
+* **Prompt 23:**
+  > [Respuesta JSON de error 500 tras actualizar `run_codec_battle`]
+
+* **Prompt 24:**
+  > `JPEG vs JPEG2000 battle failed: FFmpeg worker error (500): {"detail": "name 'os' is not defined"}`
+
+* **Prompt 25:**
+  > ¡Bien! Este es el output que tenemos: [salida JSON con `200 OK` de `POST /battle` comparando JPEG y JPEG2000]
+
 ---
 
 ## Documentación de entrega
 
-* **Prompt 15:**
+* **Prompt 26:**
   > ¿Puedes hacer un `prompts-adri.md` por favor?
 
   

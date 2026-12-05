@@ -107,3 +107,21 @@ class FFmpegUtils:
             subprocess.run(["ffmpeg", "-y", "-f", "rawvideo", "-pixel_format", pixel_format, "-video_size", f"{width}x{height}", "-i", raw_path, "-frames:v", "1", str(output_path)], check=True)
 
         return str(output_path)
+    
+    #Exercise 6: Implement the battle function to call the /battle endpoint of the FFmpeg service
+    def battle(self, input_path, target_size_bytes):
+        if self.service_url:
+            response = httpx.post(
+                f"{self.service_url}/battle",
+                json={
+                    "input_path": str(input_path),
+                    "target_size_bytes": int(target_size_bytes),
+                },
+                timeout=60.0,
+            )
+            if response.is_error:
+                raise RuntimeError(f"FFmpeg worker error ({response.status_code}): {response.text}")
+            return response.json()
+
+        from P1.ffmpeg.server import run_codec_battle
+        return run_codec_battle(str(input_path), int(target_size_bytes), Path(input_path).parent)

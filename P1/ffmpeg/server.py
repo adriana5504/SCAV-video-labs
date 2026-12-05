@@ -1,8 +1,10 @@
 import json
+import os
 import subprocess
 import tempfile
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+
 
 CHROMA_FORMATS = {
     "4:4:4": "yuv444p",
@@ -10,6 +12,116 @@ CHROMA_FORMATS = {
     "4:2:0": "yuv420p",
     "4:1:1": "yuv411p",
 }
+
+def compute_ffmpeg_metrics(compressed_path: str, original_path: str):
+    res = subprocess.run(
+        [
+            "ffmpeg",
+            "-i", compressed_path,
+            "-i", original_path,
+            "-lavfi", "[0:v][1:v]psnr;[0:v][1:v]ssim",
+            "-f", "null",
+            "-",
+        ],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    psnr_avg = None
+    ssim_all = None
+    for line in res.stderr.splitlines():
+        if "Parsed_psnr" in line and "average:" in line:
+            val = line.split("average:")[1].split()[0]
+            psnr_avg = None if val == "inf" else round(float(val), 4)
+        if "Parsed_ssim" in line and "All:" in line:
+            ssim_all = round(float(line.split("All:")[1].split()[0]), 4)
+    return psnr_avg, ssim_all
+
+
+def run_codec_battle(input_path: str, target_size_bytes: int, work_dir: Path):
+    # 1. Search best JPEG -q:v (2 = best quality/largest, 31 = lowest quality/smallest)
+    best_jpg = work_dir / "best.jpg"
+    temp_jpg = work_dir / "temp.jpg"
+    best_jpg_diff = float("inf")
+    best_qv = 2
+
+    for qv in range(2, 32):
+        res = subprocess.run(
+            ["ffmpeg", "-y", "-i", input_path, "-frames:v", "1", "-q:v", str(qv), str(temp_jpg)],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode == 0 and temp_jpg.exists():
+            size = os.path.getsize(temp_jpg)
+            diff = abs(size - target_size_bytes)
+            if diff < best_jpg_diff:
+                best_jpg_diff = diff
+                best_qv = qv
+                os.replace(temp_jpg, best_jpg)
+
+    if temp_jpg.exists():
+        temp_jpg.unlink()
+    if not best_jpg.exists():
+        raise RuntimeError("FFmpeg failed to encode JPEG at any quality level.")
+
+    jpeg_size = os.path.getsize(best_jpg)
+    jpeg_psnr, jpeg_ssim = compute_ffmpeg_metrics(str(best_jpg), input_path)
+
+    # 2. Search best JPEG2000 (libopenjpeg) -compression_level closest to target_size_bytes
+    best_jp2 = work_dir / "best.jp2"
+    temp_jp2 = work_dir / "temp.jp2"
+    best_jp2_diff = float("inf")
+    best_lvl = 1
+    last_jp2_err = ""
+
+    candidate_levels = [1, 2, 4, 6, 8, 10, 15, 20, 30, 40, 50, 60, 80, 100, 120, 140, 160, 180, 200]
+    for lvl in candidate_levels:
+        res = subprocess.run(
+            [
+                "ffmpeg", "-y",
+                "-i", input_path,
+                "-frames:v", "1",
+                "-c:v", "libopenjpeg",
+                "-pix_fmt", "rgb24",
+                "-compression_level", str(lvl),
+                str(temp_jp2),
+            ],
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode == 0 and temp_jp2.exists():
+            size = os.path.getsize(temp_jp2)
+            diff = abs(size - target_size_bytes)
+            if diff < best_jp2_diff:
+                best_jp2_diff = diff
+                best_lvl = lvl
+                os.replace(temp_jp2, best_jp2)
+        else:
+            last_jp2_err = res.stderr
+
+    if temp_jp2.exists():
+        temp_jp2.unlink()
+    if not best_jp2.exists():
+        raise RuntimeError(f"FFmpeg failed to encode JPEG2000 (libopenjpeg): {last_jp2_err}")
+
+    jp2_size = os.path.getsize(best_jp2)
+    jp2_psnr, jp2_ssim = compute_ffmpeg_metrics(str(best_jp2), input_path)
+
+    return {
+        "target_size_bytes": target_size_bytes,
+        "jpeg": {
+            "q_v": best_qv,
+            "actual_size_bytes": jpeg_size,
+            "psnr_db": jpeg_psnr,
+            "ssim": jpeg_ssim,
+        },
+        "jpeg2000": {
+            "compression_level": best_lvl,
+            "actual_size_bytes": jp2_size,
+            "psnr_db": jp2_psnr,
+            "ssim": jp2_ssim,
+        },
+    }
 
 # This is a simple HTTP server that handles FFmpeg operations for image processing.
 class FFmpegHandler(BaseHTTPRequestHandler):
@@ -80,11 +192,20 @@ class FFmpegHandler(BaseHTTPRequestHandler):
 
                 self._send_json(200, {"status": "ok", "output_path": output_path})
 
+            elif self.path == "/battle":
+                input_path = data["input_path"]
+                target_size_bytes = int(data["target_size_bytes"])
+                work_dir = Path(input_path).parent
+                result = run_codec_battle(input_path, target_size_bytes, work_dir)
+                self._send_json(200, result)
+
             else:
                 self._send_json(404, {"detail": "Endpoint not found"})
 
         except subprocess.CalledProcessError as exc:
             self._send_json(500, {"detail": exc.stderr or str(exc)})
+        except Exception as error:
+            self._send_json(500, {"detail": str(error)})
 
 
 if __name__ == "__main__":
