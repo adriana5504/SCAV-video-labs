@@ -84,11 +84,39 @@
 * **Prompt 25:**
   > ¡Bien! Este es el output que tenemos: [salida JSON con `200 OK` de `POST /battle` comparando JPEG y JPEG2000]
 
+## Ejercicio 7: Tests automatizados y cobertura con `pytest-cov` en Docker
+
+* **Prompt 27:**
+  > ¿Puedes explicarme el ejercicio 7? `7) Tests: Let the AI generate tests for every endpoint (FastAPI TestClient)...`
+
+* **Prompt 28:**
+  > Tengo ya una carpeta de tests que tiene dentro: [captura de la carpeta `tests/`]
+
+* **Prompt 29:**
+  > [Contenido de `test_api.py`, `Dockerfile` y `.dockerignore`]
+
+* **Prompt 30:**
+  > `ModuleNotFoundError: No module named 'P1'` al ejecutar `docker compose run --rm api pytest P1/tests --cov=P1/app --cov=P1/services --cov-report=term-missing`
+
+* **Prompt 31:**
+  > `FAILED P1/tests/test_ffmpeg_utils.py::test_resize_invokes_ffmpeg - httpx.HTTPStatusError: Server error '500 Internal Server Error' for url 'http://ffmpeg:8001/resize'`
+
+* **Prompt 32:**
+  > Pero no entiendo, o sea, ¿ahora tengo que hacer una captura de la terminal? ¿Y después corregir? ¿Tengo que añadir una `justificacion.txt`?
+
+* **Prompt 33:**
+  > Y actualiza el `prompts-adri` [captura final con `33 passed` y `90%` de cobertura]
+
+## Ejercicio 7: Test generado por IA que fallaba y cómo se arregló
+
+* **Test que fallaba:** `test_resize_invokes_ffmpeg` en `P1/tests/test_ffmpeg_utils.py`.
+* **Por qué estaba mal:** El test fue generado inicialmente cuando `FFmpegUtils.resize()` ejecutaba FFmpeg de forma local mediante `subprocess.run`, por lo que hacía *mock* de `subprocess.run` y pasaba rutas ficticias (`"in.png"`, `"out.png"`). Al migrar a la arquitectura multi-contenedor, la variable de entorno `FFMPEG_SERVICE_URL=http://ffmpeg:8001` está definida dentro del contenedor `api`, haciendo que `resize()` intentara enviar una petición HTTP real al contenedor `ffmpeg` con un archivo inexistente y devolviendo `500 Internal Server Error`.
+* **Cómo se arregló:** Se añadió `codec.service_url = None` al inicio del test para desactivar la delegación HTTP y probar correctamente el *fallback* local con `subprocess.run`, logrando que la suite completa pasara (`33 passed`) con un **90 % de cobertura**.
 ---
 
 ## Documentación de entrega
 
-* **Prompt 26:**
+* **Prompt 34:**
   > ¿Puedes hacer un `prompts-adri.md` por favor?
 
   

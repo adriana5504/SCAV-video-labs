@@ -4,6 +4,7 @@ numpy
 scipy
 PyWavelets
 pytest
+pytest-cov
 opencv-python-headless
 python-multipart
 httpx

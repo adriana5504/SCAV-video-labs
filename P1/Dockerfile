@@ -2,6 +2,7 @@ FROM python:3.12-slim
 
 # Set the working directory to the parent of P1
 WORKDIR /workspace
+ENV PYTHONPATH=/workspace
 
 # Install dependencies
 COPY requirements.txt ./P1/requirements.txt
@@ -11,7 +12,7 @@ RUN pip install --no-cache-dir -r P1/requirements.txt
 COPY __init__.py ./P1/__init__.py
 COPY app ./P1/app
 COPY services ./P1/services
-
+COPY tests ./P1/tests
 # We exclude tests and capturas folders to keep the image size small in the docker image.
 
 # Expose FastAPI port

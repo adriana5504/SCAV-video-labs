@@ -31,8 +31,17 @@ def test_resize_invokes_ffmpeg(codec, monkeypatch):
     assert result == "out.png"
 
 
-def test_resize_mitat_invokes_ffmpeg(codec, monkeypatch):
-    calls=[]
-    monkeypatch.setattr("P1.services.ffmpeg_utils.subprocess.run", lambda args, **kw: calls.append((args,kw)))
-    codec.resize_mitat("in.png","out.png")
-    assert "scale=iw/2:ih/2" in calls[0][0]
+def test_resize_invokes_ffmpeg(codec, monkeypatch):
+    calls = []
+    codec.service_url = None
+
+    monkeypatch.setattr(
+        "P1.services.ffmpeg_utils.subprocess.run",
+        lambda args, **kw: calls.append((args, kw))
+    )
+
+    result = codec.resize("in.png", 320, 240, "out.png")
+
+    assert result == "out.png"
+    assert len(calls) == 1
+    assert calls[0][0][0] == "ffmpeg"

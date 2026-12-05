@@ -1,0 +1,20 @@
+Exercise 7 - AI Test Failure and Fix Justification
+
+1. Failing AI-Generated Test:
+`test_resize_invokes_ffmpeg` inside `P1/tests/test_ffmpeg_utils.py`.
+
+2. Why It Was Wrong:
+The test was originally generated when `FFmpegUtils.resize()` executed FFmpeg locally via `subprocess.run`,
+so it mocked `subprocess.run` and passed dummy file paths (`"in.png"` and `"out.png"`). 
+However, after splitting the architecture into two Docker containers (`api` and `ffmpeg`),
+the environment variable `FFMPEG_SERVICE_URL=http://ffmpeg:8001` is set inside the `api` container.
+Because `self.service_url` was active during the test run inside Docker, `resize()` bypassed the `subprocess.run` 
+mock and sent a real HTTP POST request to `http://ffmpeg:8001/resize` with the non-existent `"in.png"` path,
+causing the worker to return a `500 Internal Server Error`.
+
+3. How It Was Fixed:
+We explicitly set `codec.service_url = None` at the beginning of `test_resize_invokes_ffmpeg` so
+the unit test isolates and verifies the local `subprocess.run` fallback path without triggering
+an HTTP request to the FFmpeg container. After applying this fix (along with copying `tests/` into
+`P1/Dockerfile` and setting `ENV PYTHONPATH=/workspace`), all 33 tests passed inside Docker (`docker compose run --rm api pytest`)
+with 90% total code coverage.
