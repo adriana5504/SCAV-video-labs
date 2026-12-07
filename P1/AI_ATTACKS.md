@@ -40,6 +40,12 @@ The direct worker path attack was run inside the worker container:
 400 {"detail": "Invalid worker request: input_path must be inside /data"}
 ```
 
+The 65,537-byte worker JSON probe returned:
+
+```text
+413 {"detail": "Worker request is too large"}
+```
+
 The normal endpoints still returned HTTP 200 for resize, chroma, JPEG encode,
 and battle. The Docker test command completed with **36 passed**, one existing
 Starlette/httpx deprecation warning, and **89.18% coverage**. After all requests,
