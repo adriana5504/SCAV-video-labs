@@ -1,7 +1,21 @@
-.git
-.venv
-venv
-__pycache__
-*.pyc
-.ipynb_checkpoints
-.env
+# Send only the API package, dependencies and required tests to the builder.
+**
+!Dockerfile
+!requirements.txt
+!__init__.py
+!app/
+!app/**
+!services/
+!services/**
+!tests/
+!tests/**
+
+# Also exclude generated files and credentials nested inside allowed folders.
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.coverage*
+**/.env
+**/.env.*
+**/*.pem
+**/*.key

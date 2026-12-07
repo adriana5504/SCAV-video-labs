@@ -1,0 +1,25 @@
+services:
+  ffmpeg:
+    build:
+      context: ./ffmpeg
+      dockerfile: Dockerfile
+    container_name: practice1-ffmpeg
+    volumes:
+      - shared_data:/data
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: practice1-api
+    ports:
+      - "8000:8000"
+    environment:
+      - FFMPEG_SERVICE_URL=http://ffmpeg:8001
+    volumes:
+      - shared_data:/data
+    depends_on:
+      - ffmpeg
+
+volumes:
+  shared_data:

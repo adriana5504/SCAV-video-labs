@@ -1,6 +1,6 @@
 # Exercise 10: AI as attacker
 
-Review and fixes were committed in [`dc658fb`](https://github.com/adriana5504/SCAV-video-labs/commit/dc658fb)
+Review and fixes were committed in [`dc658fb`]
 (`Ex10: harden API against malicious uploads`). The repository was tested with
 the rebuilt Docker Compose stack, not only with unit-test mocks.
 

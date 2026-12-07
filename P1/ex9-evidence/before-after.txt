@@ -1,0 +1,34 @@
+Exercise 9 image-size evidence (2026-12-07)
+
+Fresh baseline builds copied the unchanged Dockerfiles to:
+  ex9-evidence/before/API.Dockerfile
+  ex9-evidence/before/FFmpeg.Dockerfile
+  ex9-evidence/before/docker-compose.yml
+
+docker image inspect byte sizes:
+  p1-api:ex9-before       778754416 bytes (779 MB)
+  p1-api:ex9-after        778832514 bytes (779 MB)
+  p1-ffmpeg:ex9-before   1146166504 bytes (1.15 GB)
+  p1-ffmpeg:ex9-after     809161511 bytes (809 MB)
+
+The API changed by +78098 bytes (+0.01%).
+The FFmpeg worker changed by -337004993 bytes (-29.4%).
+
+The API stayed approximately the same because its scientific Python runtime
+dependencies dominate the image. The worker became smaller after replacing
+the broad LinuxServer FFmpeg image with Debian bookworm-slim plus python3 and
+the Debian FFmpeg package.
+
+Runtime verification:
+  api: uid=10001(app) gid=10001(app) groups=10001(app)
+  ffmpeg: uid=10001(app) gid=10001(app) groups=10001(app)
+  Compose health: api healthy; ffmpeg healthy
+  Docker tests: 33 passed, 1 warning, 90.16% API/services coverage
+  Worker encoders: libopenjpeg and jpeg2000 present
+
+Endpoint checks against http://127.0.0.1:8000:
+  /image/resize  HTTP 200, resize.png 5236 bytes
+  /image/chroma  HTTP 200, chroma.png 224872 bytes
+  /jpeg/encode   HTTP 200, jpeg.json 142 bytes
+  /battle        HTTP 200, battle.json 195 bytes
+  /data after requests: empty (temporary request directories cleaned up)

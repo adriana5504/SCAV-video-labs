@@ -3,23 +3,44 @@ services:
     build:
       context: ./ffmpeg
       dockerfile: Dockerfile
-    container_name: practice1-ffmpeg
+    init: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - shared_data:/data
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import socket; socket.create_connection(('127.0.0.1', 8001), timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
 
   api:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: practice1-api
+    init: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     environment:
       - FFMPEG_SERVICE_URL=http://ffmpeg:8001
     volumes:
       - shared_data:/data
     depends_on:
-      - ffmpeg
+      ffmpeg:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
 
 volumes:
   shared_data:

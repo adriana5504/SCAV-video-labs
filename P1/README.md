@@ -1,5 +1,12 @@
 # JPEG as a Service (P1)
 
+Exercise 9: see [AI_REVIEW.md](AI_REVIEW.md) for the infrastructure review,
+accepted/rejected suggestions, image-size measurements and validation. Both
+services now run as UID/GID 10001, the API waits for worker readiness, and only
+`127.0.0.1:8000` is published. If upgrading an existing root-owned shared volume,
+follow the permission-migration instructions in that review. The original
+exercise 5 justification remains the students' own document.
+
 A containerized REST API built with **FastAPI** and **FFmpeg** that exposes image color-space conversions, FFmpeg media processing (resizing, chroma subsampling, and codec quality battles), and a custom Mini-JPEG encoder pipeline.
 
 ---
@@ -8,15 +15,15 @@ A containerized REST API built with **FastAPI** and **FFmpeg** that exposes imag
 
 The system runs as a **multi-container Docker Compose application** composed of two isolated services communicating over an internal Docker bridge network and a shared volume (`/data`):
 
-* **`api` (`practice1-api`, port `8000`)**: Python 3.12 + FastAPI service handling HTTP requests, input validation, NumPy/OpenCV/SciPy image processing (`color.py`, `jpeg/`), and delegating FFmpeg workloads via HTTP.
-* **`ffmpeg` (`practice1-ffmpeg`, port `8001`)**: Dedicated FFmpeg worker container running a lightweight Python HTTP microservice (`ffmpeg/server.py`) that executes `ffmpeg` and `ffprobe` commands on files stored in the shared `/data` volume.
+* **`api` (Compose-generated container name, host `127.0.0.1:8000`)**: Python 3.12 + FastAPI service handling HTTP requests, input validation, NumPy/OpenCV/SciPy image processing (`color.py`, `jpeg/`), and delegating FFmpeg workloads via HTTP.
+* **`ffmpeg` (Compose-generated container name, internal port `8001`)**: Dedicated FFmpeg worker container running a lightweight Python HTTP microservice (`ffmpeg/server.py`) that executes `ffmpeg` and `ffprobe` commands on files stored in the shared `/data` volume.
 
 ```mermaid
 flowchart LR
     Client["Client / Swagger UI<br/>(HTTP :8000)"]
 
     subgraph Docker["Docker Compose Network"]
-        subgraph API["api container (practice1-api :8000)"]
+        subgraph API["api container (:8000)"]
             Main["FastAPI App<br/>(P1/app/main.py)"]
             Color["Color Service<br/>(BT.601 RGB ↔ YUV)"]
             JPEG["Mini-JPEG Pipeline<br/>(DCT → Quant → Zigzag → RLE)"]
@@ -25,7 +32,7 @@ flowchart LR
 
         Volume[("Shared Volume<br/>/data")]
 
-        subgraph FFMPEG["ffmpeg container (practice1-ffmpeg :8001)"]
+        subgraph FFMPEG["ffmpeg container (:8001)"]
             Worker["HTTP Worker<br/>(P1/ffmpeg/server.py)"]
             Bin["FFmpeg & FFprobe CLI<br/>(scale, rawvideo, libopenjpeg, psnr, ssim)"]
         end
@@ -35,11 +42,10 @@ flowchart LR
     Main --> Color
     Main --> JPEG
     Main --> FFClient
-    FFClient -->|"Write temp input"| Volume
+    Main -->|"Write temp input / read output"| Volume
     FFClient -->|"POST /resize, /chroma, /battle<br/>(http://ffmpeg:8001)"| Worker
     Worker -->|"Read input / Write output"| Volume
     Worker --> Bin
-    FFClient -->|"Read processed output"| Volume
     Main -->|"JSON / image/png"| Client
 ```
 
@@ -79,7 +85,7 @@ P1/
 
 1. **Clone the repository and navigate to the `P1` directory:**
    ```bash
-   git clone <your-repo-url>
+   git clone https://github.com/adriana5504/SCAV-video-labs.git
    cd SCAV-video-labs/P1
    ```
 
@@ -150,7 +156,7 @@ curl -X POST "http://localhost:8000/image/resize" \
 ---
 
 ### 4. Chroma Subsampling — `POST /image/chroma`
-Applies chroma subsampling (`4:4:4`, `4:2:2`, `4:2:0`, or `4:1:1`) via FFmpeg raw YUV conversion and returns the reconstructed PNG image.
+Applies chroma subsampling (`4:4:4`, `4:2:2`, `4:2:0`) via FFmpeg raw YUV conversion and returns the reconstructed PNG image.
 
 ```bash
 curl -X POST "http://localhost:8000/image/chroma" \
@@ -175,8 +181,8 @@ curl -X POST "http://localhost:8000/jpeg/encode" \
 {
   "quality": 50,
   "original_shape": [512, 512],
-  "padded_shape": [512, 512],
-  "rle_pairs": 14820,
+  "original_size_bytes": 262144,
+  "rle_pairs_count": 14820,
   "compressed_size_bytes": 29640,
   "psnr_db": 36.42
 }
@@ -185,7 +191,7 @@ curl -X POST "http://localhost:8000/jpeg/encode" \
 ---
 
 ### 6. JPEG vs JPEG2000 Codec Battle — `POST /battle`
-Compresses the uploaded image to both **JPEG** (`-q:v`) and **JPEG2000** (`libopenjpeg`, `-compression_level`) matching a target file size (`target_size_bytes`), then evaluates both outputs with FFmpeg's `psnr` and `ssim` filters.
+Compresses the uploaded image to both **JPEG** (`-q:v`) and **JPEG2000** (`libopenjpeg`, `-compression_level`) selecting the closest result from a finite search (`target_size_bytes`), then evaluates both outputs with FFmpeg's `psnr` and `ssim` filters.
 
 ```bash
 curl -X POST "http://localhost:8000/battle" \
