@@ -1,7 +1,9 @@
+import asyncio
 import io
 import tempfile
 from pathlib import Path
 import subprocess
+import threading
 from typing import Literal
 
 import cv2
@@ -11,8 +13,8 @@ import json
 import math
 import httpx
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from P1.services.color import Color
@@ -23,10 +25,79 @@ from P1.services.metrics import ImageMetrics
 
 app = FastAPI(title="Practice 1 - JPEG as a Service")
 
+# Keep request bodies bounded before OpenCV/FFmpeg see them.  The decoded-image
+# limit below also protects against compressed image bombs.
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES + 256 * 1024
+MAX_IMAGE_PIXELS = 20_000_000
+MAX_TARGET_SIZE_BYTES = 50_000_000
+PROCESSING_SLOTS = threading.BoundedSemaphore(value=4)
+
+
+@app.middleware("http")
+async def request_size_limit(request: Request, call_next):
+    content_length = request.headers.get("content-length")
+    if content_length is not None:
+        try:
+            if int(content_length) > MAX_REQUEST_BYTES:
+                return JSONResponse(
+                    status_code=413,
+                    content={"detail": "Request body is too large"},
+                )
+        except ValueError:
+            return JSONResponse(
+                status_code=400,
+                content={"detail": "Invalid Content-Length header"},
+            )
+    return await call_next(request)
+
 
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+def validate_upload_filename(file: UploadFile):
+    """Reject path-like upload names; endpoints never use client names as paths."""
+    filename = file.filename or ""
+    if (
+        filename in {".", ".."}
+        or "/" in filename
+        or "\\" in filename
+        or any(ord(char) < 32 for char in filename)
+    ):
+        raise HTTPException(status_code=400, detail="Invalid upload filename")
+
+
+async def read_upload_bytes(file: UploadFile) -> bytes:
+    """Read an upload in bounded chunks instead of allocating it all at once."""
+    validate_upload_filename(file)
+    chunks = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > MAX_UPLOAD_BYTES:
+            raise HTTPException(status_code=413, detail="Uploaded file is too large")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def decode_image_bytes(contents: bytes):
+    if not contents:
+        raise HTTPException(status_code=400, detail="Empty image file")
+    image_array = np.frombuffer(contents, dtype=np.uint8)
+    image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
+    if image is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid or unsupported image file",
+        )
+    if image.shape[0] * image.shape[1] > MAX_IMAGE_PIXELS:
+        raise HTTPException(status_code=413, detail="Decoded image is too large")
+    return image
 
 
 async def read_image(file: UploadFile):
@@ -35,18 +106,25 @@ async def read_image(file: UploadFile):
     Used by the Mini-JPEG endpoint.
     """
 
-    contents = await file.read()
+    contents = await read_upload_bytes(file)
+    return await run_processing(decode_image_bytes, contents)
 
-    image_array = np.frombuffer(contents, dtype=np.uint8)
-    image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
 
-    if image is None:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid or unsupported image file"
+async def run_processing(function, *args):
+    """Run CPU/subprocess work off the event loop with a small admission limit."""
+    try:
+        acquired = await asyncio.wait_for(
+            asyncio.to_thread(PROCESSING_SLOTS.acquire, True, 0.1),
+            timeout=0.25,
         )
-
-    return image
+    except asyncio.TimeoutError:
+        raise HTTPException(status_code=429, detail="Too many image jobs; retry later")
+    if not acquired:
+        raise HTTPException(status_code=429, detail="Too many image jobs; retry later")
+    try:
+        return await asyncio.to_thread(function, *args)
+    finally:
+        PROCESSING_SLOTS.release()
 
 
 def image_response(image, filename):
@@ -69,6 +147,33 @@ def image_response(image, filename):
             "Content-Disposition": f'attachment; filename="{filename}"'
         }
     )
+
+
+def encode_mini_jpeg_result(image, quality):
+    """Run the CPU-heavy mini-JPEG round trip as one bounded job."""
+    # Convert BGR image to grayscale as MiniJPEGCodec expects it.
+    img_gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+
+    codec = MiniJPEGCodec()
+    rle_stream, orig_shape, padded_shape = codec.mini_jpeg_encode(
+        img_gray, quality=quality
+    )
+    reconstructed = codec.mini_jpeg_decode(
+        rle_stream, orig_shape, padded_shape, quality=quality
+    )
+
+    metrics = ImageMetrics()
+    psnr_value = metrics.calculate_psnr(img_gray, reconstructed)
+    psnr_out = None if math.isinf(psnr_value) else round(float(psnr_value), 4)
+
+    return {
+        "quality": quality,
+        "original_shape": list(orig_shape),
+        "original_size_bytes": int(img_gray.nbytes),
+        "rle_pairs_count": len(rle_stream),
+        "compressed_size_bytes": len(json.dumps(rle_stream).encode("utf-8")),
+        "psnr_db": psnr_out,
+    }
 
 
 
@@ -99,30 +204,14 @@ async def resize_endpoint(
     height: int = Form(..., gt=0)
 ):
 
-    if width * height > 20_000_000:
+    if width * height > MAX_IMAGE_PIXELS:
         raise HTTPException(
             status_code=400,
             detail="Requested image is too large"
         )
 
     # Read the uploaded image
-    image_bytes = await file.read()
-
-    if not image_bytes:
-        raise HTTPException(
-            status_code=400,
-            detail="Empty image file"
-        )
-
-    # Verify that the uploaded file is a valid image
-    image_array = np.frombuffer(image_bytes, dtype=np.uint8)
-    image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
-
-    if image is None:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid or unsupported image"
-        )
+    image = await read_image(file)
 
     # Create temporary input and output files
     shared_dir = Path("/data") if Path("/data").is_dir() else None
@@ -138,12 +227,15 @@ async def resize_endpoint(
         ffmpeg = FFmpegUtils()
 
         try:
-            ffmpeg.resize(
+            await run_processing(
+                ffmpeg.resize,
                 input_path,
                 width,
                 height,
                 output_path
             )
+        except subprocess.TimeoutExpired as error:
+            raise HTTPException(status_code=504, detail="FFmpeg resizing timed out") from error
         except (subprocess.CalledProcessError, FileNotFoundError, httpx.HTTPError) as error:
             raise HTTPException(
                 status_code=500,
@@ -169,24 +261,9 @@ async def chroma_endpoint(
     file: UploadFile = File(...),
     mode: Literal["4:4:4", "4:2:2", "4:2:0"] = Form(...)
 ):
-    # Read uploaded image
-    image_bytes = await file.read()
-
-    if not image_bytes:
-        raise HTTPException(
-            status_code=400,
-            detail="Empty image file"
-        )
-
-    # Check that the input is a valid image
-    image_array = np.frombuffer(image_bytes, dtype=np.uint8)
-    image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
-
-    if image is None:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid or unsupported image"
-        )
+    # Read and validate the uploaded image before FFmpeg sees it.
+    image_bytes = await read_upload_bytes(file)
+    image = await run_processing(decode_image_bytes, image_bytes)
 
     # Create temporary files
     shared_dir = Path("/data") if Path("/data").is_dir() else None
@@ -206,12 +283,15 @@ async def chroma_endpoint(
         ffmpeg = FFmpegUtils()
 
         try:
-            ffmpeg.chroma_subsampling(
+            await run_processing(
+                ffmpeg.chroma_subsampling,
                 input_path,
                 mode,
                 output_path
             )
 
+        except subprocess.TimeoutExpired as error:
+            raise HTTPException(status_code=504, detail="FFmpeg chroma subsampling timed out") from error
         except (subprocess.CalledProcessError, FileNotFoundError, httpx.HTTPError) as error:
             raise HTTPException(
                 status_code=500,
@@ -244,55 +324,16 @@ async def jpeg_encode_endpoint(
 ):
     image = await read_image(file)
 
-    #Convert BGR image to grayscale as MiniJPEGCodec expects it
-    img_gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
-
-    #Encode and decode using S1 MiniJPEGCodec
-    codec = MiniJPEGCodec()
-    rle_stream, orig_shape, padded_shape = codec.mini_jpeg_encode(img_gray, quality=quality)
-    reconstructed = codec.mini_jpeg_decode(rle_stream, orig_shape, padded_shape, quality=quality)
-
-    #Calculate PSNR using S1 ImageMetrics
-    metrics = ImageMetrics()
-    psnr_value = metrics.calculate_psnr(img_gray, reconstructed)
-    psnr_out = None if math.isinf(psnr_value) else round(float(psnr_value), 4)
-
-    #Calculate original and compressed sizes
-    original_size_bytes = int(img_gray.nbytes)
-    rle_pairs_count = len(rle_stream)
-    compressed_size_bytes = len(json.dumps(rle_stream).encode("utf-8"))
-
-    return { #What we see in the output of the endpoint (response)
-        "quality": quality,
-        "original_shape": list(orig_shape),
-        "original_size_bytes": original_size_bytes,
-        "rle_pairs_count": rle_pairs_count,
-        "compressed_size_bytes": compressed_size_bytes,
-        "psnr_db": psnr_out
-    }
+    return await run_processing(encode_mini_jpeg_result, image, quality)
 
 # 5th endpoint: POST /battle: JPEG vs JPEG2000
 @app.post("/battle")
 async def battle_endpoint(
     file: UploadFile = File(...),
-    target_size_bytes: int = Form(..., gt=0)
+    target_size_bytes: int = Form(..., gt=0, le=MAX_TARGET_SIZE_BYTES)
 ):
-    image_bytes = await file.read()
-
-    if not image_bytes:
-        raise HTTPException(
-            status_code=400,
-            detail="Empty image file"
-        )
-
-    image_array = np.frombuffer(image_bytes, dtype=np.uint8)
-    image = cv2.imdecode(image_array, cv2.IMREAD_COLOR)
-
-    if image is None:
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid or unsupported image"
-        )
+    image_bytes = await read_upload_bytes(file)
+    image = await run_processing(decode_image_bytes, image_bytes)
 
     shared_dir = Path("/data") if Path("/data").is_dir() else None
     with tempfile.TemporaryDirectory(dir=shared_dir) as temp_dir:
@@ -301,7 +342,9 @@ async def battle_endpoint(
 
         ffmpeg = FFmpegUtils()
         try:
-            result = ffmpeg.battle(input_path, target_size_bytes)
+            result = await run_processing(ffmpeg.battle, input_path, target_size_bytes)
+        except subprocess.TimeoutExpired as error:
+            raise HTTPException(status_code=504, detail="JPEG vs JPEG2000 battle timed out") from error
         except (subprocess.CalledProcessError, FileNotFoundError, httpx.HTTPError, RuntimeError) as error:
             raise HTTPException(
                 status_code=500,

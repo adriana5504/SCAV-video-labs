@@ -5,6 +5,8 @@ from pathlib import Path
 import httpx
 import os
 
+FFMPEG_TIMEOUT_SECONDS = 30
+
 class FFmpegUtils:
     def __init__(self):
         # When running with docker-compose, this points to http://ffmpeg:8001
@@ -36,15 +38,19 @@ class FFmpegUtils:
                 "-frames:v", "1",   #processes one image frame
                 str(output_path)    #makes it convenient for the endpoint to know where the processed image is saved
             ],
-            check=True  #raises an exception if FFmpeg exits unsuccessfully, making debugging easier
+            check=True,  # raises if FFmpeg exits unsuccessfully
+            timeout=FFMPEG_TIMEOUT_SECONDS,
         )
 
         return str(output_path)
 
 
     def resize_mitat(self, input_path, output_path):
-        
-        subprocess.run(["ffmpeg", "-i", input_path, "-vf", "scale=iw/2:ih/2", output_path], shell=True)
+        subprocess.run(
+            ["ffmpeg", "-y", "-i", str(input_path), "-vf", "scale=iw/2:ih/2", str(output_path)],
+            check=True,
+            timeout=FFMPEG_TIMEOUT_SECONDS,
+        )
 
     # Alomillor hauriem d'afegir alguna nova funció perque es user pugui elegir per quant vol disminuir o augmentar sa resolucio de sa imatge
 
@@ -89,7 +95,13 @@ class FFmpegUtils:
         pixel_format = formats[mode]
 
         # Obtain original image dimensions with FFprobe
-        probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", str(input_path)], capture_output=True, text=True, check=True)
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height", "-of", "json", str(input_path)],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=FFMPEG_TIMEOUT_SECONDS,
+        )
 
         info = json.loads(probe.stdout)
         width = info["streams"][0]["width"]
@@ -101,10 +113,18 @@ class FFmpegUtils:
             raw_path = str(Path(temp_dir) / "image.yuv")
 
             # Step 1: Convert input image into raw YUV
-            subprocess.run(["ffmpeg", "-y", "-i", str(input_path), "-frames:v", "1", "-pix_fmt", pixel_format, "-f", "rawvideo", raw_path], check=True)
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", str(input_path), "-frames:v", "1", "-pix_fmt", pixel_format, "-f", "rawvideo", raw_path],
+                check=True,
+                timeout=FFMPEG_TIMEOUT_SECONDS,
+            )
 
             # Step 2: Convert raw YUV back into a viewable image
-            subprocess.run(["ffmpeg", "-y", "-f", "rawvideo", "-pixel_format", pixel_format, "-video_size", f"{width}x{height}", "-i", raw_path, "-frames:v", "1", str(output_path)], check=True)
+            subprocess.run(
+                ["ffmpeg", "-y", "-f", "rawvideo", "-pixel_format", pixel_format, "-video_size", f"{width}x{height}", "-i", raw_path, "-frames:v", "1", str(output_path)],
+                check=True,
+                timeout=FFMPEG_TIMEOUT_SECONDS,
+            )
 
         return str(output_path)
     

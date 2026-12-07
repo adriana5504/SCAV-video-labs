@@ -2,6 +2,7 @@ import json
 import os
 import subprocess
 import tempfile
+import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -12,6 +13,21 @@ CHROMA_FORMATS = {
     "4:2:0": "yuv420p",
     "4:1:1": "yuv411p",
 }
+SHARED_ROOT = Path("/data").resolve()
+MAX_JSON_BYTES = 64 * 1024
+MAX_TARGET_SIZE_BYTES = 50_000_000
+FFMPEG_TIMEOUT_SECONDS = 30
+WORKER_SLOTS = threading.BoundedSemaphore(value=4)
+
+
+def shared_path(value, field_name):
+    """Resolve a worker path and require it to remain inside the shared volume."""
+    try:
+        candidate = Path(value).resolve(strict=False)
+        candidate.relative_to(SHARED_ROOT)
+    except (TypeError, ValueError, OSError) as error:
+        raise ValueError(f"{field_name} must be inside /data") from error
+    return candidate
 
 def compute_ffmpeg_metrics(compressed_path: str, original_path: str):
     res = subprocess.run(
@@ -26,6 +42,7 @@ def compute_ffmpeg_metrics(compressed_path: str, original_path: str):
         capture_output=True,
         text=True,
         check=True,
+        timeout=FFMPEG_TIMEOUT_SECONDS,
     )
     psnr_avg = None
     ssim_all = None
@@ -50,6 +67,7 @@ def run_codec_battle(input_path: str, target_size_bytes: int, work_dir: Path):
             ["ffmpeg", "-y", "-i", input_path, "-frames:v", "1", "-q:v", str(qv), str(temp_jpg)],
             capture_output=True,
             text=True,
+            timeout=FFMPEG_TIMEOUT_SECONDS,
         )
         if res.returncode == 0 and temp_jpg.exists():
             size = os.path.getsize(temp_jpg)
@@ -88,6 +106,7 @@ def run_codec_battle(input_path: str, target_size_bytes: int, work_dir: Path):
             ],
             capture_output=True,
             text=True,
+            timeout=FFMPEG_TIMEOUT_SECONDS,
         )
         if res.returncode == 0 and temp_jp2.exists():
             size = os.path.getsize(temp_jp2)
@@ -134,24 +153,48 @@ class FFmpegHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        length = int(self.headers.get("Content-Length", 0))
-        data = json.loads(self.rfile.read(length).decode("utf-8"))
+        if not WORKER_SLOTS.acquire(timeout=0.1):
+            self._send_json(429, {"detail": "Too many FFmpeg jobs; retry later"})
+            return
+        try:
+            self._handle_post()
+        finally:
+            WORKER_SLOTS.release()
+
+    def _handle_post(self):
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            self._send_json(400, {"detail": "Invalid Content-Length header"})
+            return
+        if length < 0 or length > MAX_JSON_BYTES:
+            self._send_json(413, {"detail": "Worker request is too large"})
+            return
 
         try:
+            data = json.loads(self.rfile.read(length).decode("utf-8"))
             if self.path == "/resize":
+                width = int(data["width"])
+                height = int(data["height"])
+                if width <= 0 or height <= 0 or width * height > 20_000_000:
+                    self._send_json(400, {"detail": "Invalid resize dimensions"})
+                    return
+                input_path = shared_path(data["input_path"], "input_path")
+                output_path = shared_path(data["output_path"], "output_path")
                 subprocess.run(
                     [
                         "ffmpeg", "-y",
-                        "-i", data["input_path"],
-                        "-vf", f"scale={data['width']}:{data['height']}",
+                        "-i", str(input_path),
+                        "-vf", f"scale={width}:{height}",
                         "-frames:v", "1",
-                        data["output_path"],
+                        str(output_path),
                     ],
                     check=True,
                     capture_output=True,
                     text=True,
+                    timeout=FFMPEG_TIMEOUT_SECONDS,
                 )
-                self._send_json(200, {"status": "ok", "output_path": data["output_path"]})
+                self._send_json(200, {"status": "ok", "output_path": str(output_path)})
 
             elif self.path == "/chroma":
                 mode = data["mode"]
@@ -160,8 +203,8 @@ class FFmpegHandler(BaseHTTPRequestHandler):
                     return
 
                 pix_fmt = CHROMA_FORMATS[mode]
-                input_path = data["input_path"]
-                output_path = data["output_path"]
+                input_path = shared_path(data["input_path"], "input_path")
+                output_path = shared_path(data["output_path"], "output_path")
 
                 probe = subprocess.run(
                     [
@@ -169,39 +212,51 @@ class FFmpegHandler(BaseHTTPRequestHandler):
                         "-select_streams", "v:0",
                         "-show_entries", "stream=width,height",
                         "-of", "json",
-                        input_path,
+                        str(input_path),
                     ],
                     capture_output=True,
                     text=True,
                     check=True,
+                    timeout=FFMPEG_TIMEOUT_SECONDS,
                 )
                 info = json.loads(probe.stdout)
                 width = info["streams"][0]["width"]
                 height = info["streams"][0]["height"]
+                if width <= 0 or height <= 0 or width * height > 20_000_000:
+                    self._send_json(413, {"detail": "Input image is too large"})
+                    return
 
                 with tempfile.TemporaryDirectory() as tmp_dir:
                     raw_path = str(Path(tmp_dir) / "image.yuv")
                     subprocess.run(
-                        ["ffmpeg", "-y", "-i", input_path, "-frames:v", "1", "-pix_fmt", pix_fmt, "-f", "rawvideo", raw_path],
+                        ["ffmpeg", "-y", "-i", str(input_path), "-frames:v", "1", "-pix_fmt", pix_fmt, "-f", "rawvideo", raw_path],
                         check=True, capture_output=True, text=True,
+                        timeout=FFMPEG_TIMEOUT_SECONDS,
                     )
                     subprocess.run(
-                        ["ffmpeg", "-y", "-f", "rawvideo", "-pixel_format", pix_fmt, "-video_size", f"{width}x{height}", "-i", raw_path, "-frames:v", "1", output_path],
+                        ["ffmpeg", "-y", "-f", "rawvideo", "-pixel_format", pix_fmt, "-video_size", f"{width}x{height}", "-i", raw_path, "-frames:v", "1", str(output_path)],
                         check=True, capture_output=True, text=True,
+                        timeout=FFMPEG_TIMEOUT_SECONDS,
                     )
 
-                self._send_json(200, {"status": "ok", "output_path": output_path})
+                self._send_json(200, {"status": "ok", "output_path": str(output_path)})
 
             elif self.path == "/battle":
-                input_path = data["input_path"]
+                input_path = shared_path(data["input_path"], "input_path")
                 target_size_bytes = int(data["target_size_bytes"])
-                work_dir = Path(input_path).parent
-                result = run_codec_battle(input_path, target_size_bytes, work_dir)
+                if target_size_bytes <= 0 or target_size_bytes > MAX_TARGET_SIZE_BYTES:
+                    self._send_json(400, {"detail": "Invalid target size"})
+                    return
+                result = run_codec_battle(str(input_path), target_size_bytes, input_path.parent)
                 self._send_json(200, result)
 
             else:
                 self._send_json(404, {"detail": "Endpoint not found"})
 
+        except subprocess.TimeoutExpired as exc:
+            self._send_json(504, {"detail": f"FFmpeg timed out: {exc}"})
+        except (KeyError, TypeError, ValueError) as error:
+            self._send_json(400, {"detail": f"Invalid worker request: {error}"})
         except subprocess.CalledProcessError as exc:
             self._send_json(500, {"detail": exc.stderr or str(exc)})
         except Exception as error:
@@ -209,6 +264,8 @@ class FFmpegHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = HTTPServer(("0.0.0.0", 8001), FFmpegHandler) #Port 8001 is used for the FFmpeg worker service
+    from http.server import ThreadingHTTPServer
+
+    server = ThreadingHTTPServer(("0.0.0.0", 8001), FFmpegHandler) #Port 8001 is used for the FFmpeg worker service
     print("FFmpeg worker listening on port 8001...")
     server.serve_forever()

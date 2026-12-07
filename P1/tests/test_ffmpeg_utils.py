@@ -10,6 +10,7 @@ def codec():
 
 def test_resize_invokes_ffmpeg(codec, monkeypatch):
     calls = []
+    codec.service_url = None
 
     monkeypatch.setattr(
         "P1.services.ffmpeg_utils.subprocess.run",
@@ -26,22 +27,7 @@ def test_resize_invokes_ffmpeg(codec, monkeypatch):
 
     # Check that errors are detected
     assert calls[0][1].get("check") is True
+    assert calls[0][1].get("timeout") == 30
 
     # Check that the correct output path is returned
     assert result == "out.png"
-
-
-def test_resize_invokes_ffmpeg(codec, monkeypatch):
-    calls = []
-    codec.service_url = None
-
-    monkeypatch.setattr(
-        "P1.services.ffmpeg_utils.subprocess.run",
-        lambda args, **kw: calls.append((args, kw))
-    )
-
-    result = codec.resize("in.png", 320, 240, "out.png")
-
-    assert result == "out.png"
-    assert len(calls) == 1
-    assert calls[0][0][0] == "ffmpeg"
