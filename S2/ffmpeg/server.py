@@ -18,6 +18,7 @@ MAX_JSON_BYTES = 64 * 1024
 MAX_TARGET_SIZE_BYTES = 50_000_000
 FFMPEG_TIMEOUT_SECONDS = 30
 VIDEO_FFMPEG_TIMEOUT_SECONDS = 300
+VIDEO_INFO_TIMEOUT_SECONDS = 60
 WORKER_SLOTS = threading.BoundedSemaphore(value=4)
 
 
@@ -71,6 +72,24 @@ def chroma_subsampling_video(input_path: Path, mode: str, output_path: Path):
         text=True,
         timeout=VIDEO_FFMPEG_TIMEOUT_SECONDS,
     )
+
+
+def probe_video_info(input_path: Path):
+    """Run ffprobe and return JSON containing stream and frame metadata."""
+    entries = (
+        "format=format_name:"
+        "stream=codec_type,codec_name,profile,level,display_aspect_ratio,"
+        "pix_fmt,color_space,duration,bit_rate,avg_frame_rate:"
+        "frame=pict_type"
+    )
+    result = subprocess.run(
+        ["ffprobe", "-v", "error", "-show_entries", entries, "-of", "json", str(input_path)],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=VIDEO_INFO_TIMEOUT_SECONDS,
+    )
+    return json.loads(result.stdout)
 
 def compute_ffmpeg_metrics(compressed_path: str, original_path: str):
     res = subprocess.run(
@@ -259,6 +278,10 @@ class FFmpegHandler(BaseHTTPRequestHandler):
                 output_path = shared_path(data["output_path"], "output_path")
                 chroma_subsampling_video(input_path, mode, output_path)
                 self._send_json(200, {"status": "ok", "output_path": str(output_path)})
+
+            elif self.path == "/video/info":
+                input_path = shared_path(data["input_path"], "input_path")
+                self._send_json(200, probe_video_info(input_path))
 
             elif self.path == "/chroma":
                 mode = data["mode"]

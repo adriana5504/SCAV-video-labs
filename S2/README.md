@@ -43,7 +43,7 @@ flowchart LR
     Main --> JPEG
     Main --> FFClient
     Main -->|"Write temp input / read output"| Volume
-    FFClient -->|"POST /resize, /video/resize, /video/chroma,<br/>/chroma, /battle"| Worker
+    FFClient -->|"POST /resize, /video/resize, /video/chroma,<br/>/video/info, /chroma, /battle"| Worker
     Worker -->|"Read input / Write output"| Volume
     Worker --> Bin
     Main -->|"JSON / image/png"| Client
@@ -69,6 +69,7 @@ S2/
 ├── tests/                   # Pytest unit and integration test suite
 ├── ex2-resolution/          # Exercise 2 output and ffprobe evidence
 ├── ex3-chroma/              # Exercise 3 outputs and size comparison
+├── ex4-video-info/           # Exercise 4 example ffprobe response
 ├── Dockerfile               # FastAPI container
 ├── docker-compose.yml       # Multi-container orchestration
 └── requirements.txt         # Python dependencies
@@ -197,7 +198,46 @@ ffprobe -v error -select_streams v:0 \
   -show_entries stream=pix_fmt,width,height -of json BigBuckBunny_420.mp4
 ```
 
-### 6. Image Chroma Subsampling — `POST /image/chroma`
+---
+
+### 6. Video Information — `POST /video/info`
+Uploads a video and uses the FFmpeg worker's `ffprobe -of json` output. The API
+returns the selected container, video, audio, and frame fields, including
+codec, profile, level, aspect ratio, pixel format, color space, duration,
+bitrate, FPS, audio codec, and the I/P/B frame-type sequence.
+
+```bash
+curl -X POST "http://localhost:8000/video/info" \
+  -F "file=@video/BigBuckBunny.mp4"
+```
+
+Example response:
+
+```json
+{
+  "container": {"format_name": "mov,mp4,m4a,3gp,3g2,mj2"},
+  "video": {
+    "codec_name": "h264",
+    "profile": "High",
+    "level": 31,
+    "displayed_aspect_ratio": "16:9",
+    "pix_fmt": "yuv420p",
+    "color_space": "bt709",
+    "duration": 7.0,
+    "bit_rate": 1332577,
+    "fps": 24.0
+  },
+  "audio": {"codec_name": "aac"},
+  "frames": {"pict_type": ["I", "B", "B", "B", "P"]}
+}
+```
+
+The real response contains the complete frame-type sequence; the example is
+shortened for readability.
+
+---
+
+### 7. Image Chroma Subsampling — `POST /image/chroma`
 Applies chroma subsampling (`4:4:4`, `4:2:2`, `4:2:0`) via FFmpeg raw YUV conversion and returns the reconstructed PNG image.
 
 ```bash
@@ -209,7 +249,7 @@ curl -X POST "http://localhost:8000/image/chroma" \
 
 ---
 
-### 7. Mini-JPEG Encoder — `POST /jpeg/encode`
+### 8. Mini-JPEG Encoder — `POST /jpeg/encode`
 Compresses an uploaded image in grayscale using our custom 8x8 block pipeline (2D DCT $\rightarrow$ IJG quantization $\rightarrow$ zigzag scan $\rightarrow$ Run-Length Encoding) and reports size and PSNR metrics.
 
 ```bash
@@ -232,7 +272,7 @@ curl -X POST "http://localhost:8000/jpeg/encode" \
 
 ---
 
-### 8. JPEG vs JPEG2000 Codec Battle — `POST /battle`
+### 9. JPEG vs JPEG2000 Codec Battle — `POST /battle`
 Compresses the uploaded image to both **JPEG** (`-q:v`) and **JPEG2000** (`libopenjpeg`, `-compression_level`) selecting the closest result from a finite search (`target_size_bytes`), then evaluates both outputs with FFmpeg's `psnr` and `ssim` filters.
 
 ```bash

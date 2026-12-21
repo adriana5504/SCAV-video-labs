@@ -80,9 +80,10 @@ and prompt logs under `S2/`. S2 is its own Python package: its imports and
 Docker command use `S2.*`, not `P1.*`. Do not rely on files being synchronized
 between P1 and S2 after the copy.
 
-Current S2 video routes are `/video/resize` (resolution) and `/video/chroma`
-(4:4:4, 4:2:2, or 4:2:0). Keep their FFmpeg output settings explicit when
-measuring results so comparisons are reproducible.
+Current S2 video routes are `/video/resize` (resolution), `/video/chroma`
+(4:4:4, 4:2:2, or 4:2:0), and `/video/info` (selected `ffprobe` metadata).
+Keep their FFmpeg output settings explicit when measuring results so
+comparisons are reproducible.
 
 ## 3. Image-coding terminology and limits
 
@@ -213,6 +214,11 @@ create a duplicate context file inside S2 unless the course explicitly asks
 for one. Do not overwrite the existing P1 prompt records. If the course
 requires one root-level log, append the S2 entries with clear exercise
 headings instead.
+
+For every S2 exercise, update both `S2/README.md` and `S2/PROMPTS.md`:
+`README.md` must document the resulting feature and how to use it, while
+`PROMPTS.md` must preserve the exact prompt, visible agent actions, manual
+corrections, and verification evidence.
 
 ## 8. Academic-integrity exception
 

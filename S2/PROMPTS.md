@@ -216,3 +216,76 @@ Visible responses were:
 the video pixel formats were `yuv444p`, `yuv422p`, and `yuv420p`, respectively.
 The API's `/data` volume was checked after the calls and contained no files,
 confirming temporary cleanup.
+
+## S2 Exercise 4 - video info
+
+### Exact user prompt
+
+> **4) Video info**
+>
+> - Create an endpoint that reads a video and returns at least 5 relevant data
+> - Use `ffprobe` with JSON output: codec, profile/level, bitrate, fps,
+>   pix_fmt, duration…
+>
+> **Deliver: endpoint + an example JSON response**
+>
+> Professor note: Ask them why they chose those 5 fields. Profile and level
+> are the interesting ones.
+>
+> I want this relevant data:
+>
+> for container data: `format_name`
+>
+> for video: `codec_name`, `profile`, `level`, `displayed_aspect_ratio`,
+> `pix_fmt`, `color_space`, `duration`, `bit_rate`, `fps`.
+>
+> for audio: `codec_name`
+>
+> For frame data: `pict_type`
+
+### Context supplied to the agent
+
+The agent used the repository-level `AGENTS.md`, which requires S2-only
+changes, an FFmpeg worker with safe argument-list subprocess calls and
+timeouts, and verification against the actual supplied file
+`S2/video/BigBuckBunny.mp4`. P1 and S1 were not modified.
+
+### Visible agent actions and decisions
+
+1. Inspected the S2 API, FFmpeg client, worker, tests, Compose configuration,
+   and the supplied MP4 metadata.
+2. Added `POST /video/info`. It streams the upload into a temporary shared
+   path, calls the FFmpeg worker, and returns normalized JSON grouped as
+   `container`, `video`, `audio`, and `frames`.
+3. Configured `ffprobe -show_entries ... -of json` to read the requested
+   fields. `display_aspect_ratio` is exposed as the requested API key
+   `displayed_aspect_ratio`; `avg_frame_rate` is converted from a fraction to a
+   numeric `fps` value.
+4. Kept all video `pict_type` values in order, so the response contains the
+   complete I/P/B sequence rather than only a summary count.
+5. Added endpoint, normalization, empty-upload, and command-construction tests
+   in `S2/tests/test_video_info.py`.
+6. Added the measured example response at
+   `S2/ex4-video-info/example-response.json` and documented the route in the
+   README.
+
+### Verification record
+
+```powershell
+docker compose -f S2/docker-compose.yml up --build -d --wait
+docker compose -f S2/docker-compose.yml run --rm --no-deps api pytest S2/tests -q --cov=S2/app --cov=S2/services --cov-report=term-missing --cov-fail-under=70
+```
+
+Result: **47 passed**, one existing Starlette/httpx deprecation warning, and
+**85.01% coverage**.
+
+The real request was:
+
+```powershell
+curl.exe -sS -X POST -F "file=@S2/video/BigBuckBunny.mp4;type=video/mp4" http://127.0.0.1:8000/video/info -o S2/ex4-video-info/example-response.json
+```
+
+It returned HTTP 200. The response contained `h264`, profile `High`, level
+`31`, aspect ratio `16:9`, `yuv420p`, `bt709`, duration `7.0`, bitrate
+`1332577`, FPS `24.0`, audio codec `aac`, and **168** frame types. The temporary
+shared `/data` directory was empty after the request.

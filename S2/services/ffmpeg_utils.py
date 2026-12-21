@@ -7,6 +7,68 @@ import os
 
 FFMPEG_TIMEOUT_SECONDS = 30
 VIDEO_FFMPEG_TIMEOUT_SECONDS = 300
+VIDEO_INFO_TIMEOUT_SECONDS = 60
+
+
+def _fraction_to_float(value):
+    if value in (None, "", "0/0"):
+        return None
+    try:
+        if isinstance(value, str) and "/" in value:
+            numerator, denominator = value.split("/", 1)
+            if float(denominator) == 0:
+                return None
+            return round(float(numerator) / float(denominator), 6)
+        return round(float(value), 6)
+    except (TypeError, ValueError, ZeroDivisionError):
+        return None
+
+
+def normalize_video_probe(probe):
+    """Return the selected container, video, audio, and frame fields."""
+    streams = probe.get("streams", [])
+    video_stream = next((stream for stream in streams if stream.get("codec_type") == "video"), {})
+    audio_stream = next((stream for stream in streams if stream.get("codec_type") == "audio"), {})
+    frame_types = [
+        frame["pict_type"]
+        for frame in probe.get("frames", [])
+        if frame.get("pict_type")
+    ]
+
+    def as_float(value):
+        try:
+            return round(float(value), 6) if value is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    def as_int(value):
+        try:
+            return int(value) if value is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    return {
+        "container": {
+            "format_name": probe.get("format", {}).get("format_name"),
+        },
+        "video": {
+            "codec_name": video_stream.get("codec_name"),
+            "profile": video_stream.get("profile"),
+            "level": as_int(video_stream.get("level")),
+            "displayed_aspect_ratio": video_stream.get("display_aspect_ratio"),
+            "pix_fmt": video_stream.get("pix_fmt"),
+            "color_space": video_stream.get("color_space"),
+            "duration": as_float(video_stream.get("duration")),
+            "bit_rate": as_int(video_stream.get("bit_rate")),
+            "fps": _fraction_to_float(video_stream.get("avg_frame_rate")),
+        },
+        "audio": {
+            "codec_name": audio_stream.get("codec_name"),
+        },
+        "frames": {
+            "pict_type": frame_types,
+        },
+    }
 
 class FFmpegUtils:
     def __init__(self):
@@ -113,6 +175,36 @@ class FFmpegUtils:
             timeout=VIDEO_FFMPEG_TIMEOUT_SECONDS,
         )
         return str(output_path)
+
+
+    def probe_video_info(self, input_path):
+        """Read and normalize video metadata with ffprobe JSON output."""
+        entries = (
+            "format=format_name:"
+            "stream=codec_type,codec_name,profile,level,display_aspect_ratio,"
+            "pix_fmt,color_space,duration,bit_rate,avg_frame_rate:"
+            "frame=pict_type"
+        )
+        if self.service_url:
+            response = httpx.post(
+                f"{self.service_url}/video/info",
+                json={"input_path": str(input_path)},
+                timeout=VIDEO_INFO_TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+            return normalize_video_probe(response.json())
+
+        probe = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-show_entries", entries,
+                "-of", "json", str(input_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=VIDEO_INFO_TIMEOUT_SECONDS,
+        )
+        return normalize_video_probe(json.loads(probe.stdout))
 
 
     def resize_mitat(self, input_path, output_path):
