@@ -412,3 +412,92 @@ deprecation warning, and **83.64% coverage**. The real endpoint returned:
 ```
 
 The temporary `/data` directory was empty after the request.
+
+## S2 Exercise 7 - macroblocks and motion vectors
+
+### Exact user prompt
+
+> **7) Macroblocks & motion vectors**
+>
+> - Create an endpoint that outputs a video showing the **macroblocks** and the
+>   **motion vectors**
+> - Warning: the AI will probably get this one wrong. Verify everything
+>
+> **Deliver: the video + the first command the AI gave you and what was wrong**
+>
+> Professor note: Correct approach:
+> `ffmpeg -flags2 +export_mvs -i in.mp4 -vf codecview=mv=pf+bf+bb out.mp4`.
+> AIs often forget `export_mvs` or mix up the options. Macroblock
+> visualisation is harder: accept codecview + an explanation.
+
+### Context supplied to the agent
+
+The agent used the repository-level `AGENTS.md`, the S2 FFmpeg worker, the
+actual `S2/video/BigBuckBunny.mp4`, and the requirement to update both the S2
+README and prompt log. P1 and S1 were not modified.
+
+### Visible agent actions and decisions
+
+1. Checked the installed FFmpeg `codecview` options. It supports `mv=pf+bf+bb`,
+   `qp`, and `block`; motion-vector export must be enabled separately.
+2. Ran this first command without `-flags2 +export_mvs`:
+
+   ```powershell
+   ffmpeg -y -i S2/video/BigBuckBunny.mp4 -vf "codecview=mv=pf+bf+bb:qp=1:block=1" -c:v libx264 -preset fast -crf 23 -c:a copy -movflags +faststart S2/ex7-macroblocks-motion/first-attempt-no-export.mp4 -loglevel warning
+   ```
+
+   It exited successfully, but the extracted frame showed neither overlay.
+   The command lacked the motion-vector export and the separate export of
+   video encoding parameters.
+3. Added `POST /video/macroblocks`, using
+   `-flags2 +export_mvs` before `-i` and
+   `codecview=mv=pf+bf+bb:qp=1:block=1`. The video is re-encoded for the
+   overlay and compatible audio is copied.
+4. Added endpoint and command tests in
+   `S2/tests/test_video_macroblocks.py`.
+5. Extracted a frame from the endpoint response and visually confirmed white
+   motion-vector arrows. The initial explanation mistakenly interpreted the
+   visible marks as a block/QP overlay.
+
+### Verification record
+
+```powershell
+docker compose -f S2/docker-compose.yml up --build -d --wait
+docker compose -f S2/docker-compose.yml run --rm --no-deps api pytest S2/tests -q --cov=S2/app --cov=S2/services --cov-report=term-missing --cov-fail-under=70
+curl.exe -sS -o S2/ex7-macroblocks-motion/BigBuckBunny_macroblocks_mv.mp4 -w "HTTP %{http_code} bytes %{size_download}\n" -F "file=@S2/video/BigBuckBunny.mp4;type=video/mp4" http://127.0.0.1:8000/video/macroblocks
+ffmpeg -y -i S2/ex7-macroblocks-motion/BigBuckBunny_macroblocks_mv.mp4 -vf "select=eq(n\,30)" -frames:v 1 S2/ex7-macroblocks-motion/endpoint-frame.png
+```
+
+The suite returned **57 passed**, one existing Starlette/httpx deprecation
+warning, and **82.93% coverage**. The endpoint returned HTTP 200 and produced
+`BigBuckBunny_macroblocks_mv.mp4` (1,858,675 bytes). `ffprobe` confirmed an
+H.264 video stream and AAC audio stream. The original endpoint frame showed
+arrows only. The temporary `/data` directory was empty after the request.
+
+### Follow-up prompt
+
+> I think that now I only display the motion vectors. The macroblocks are not displayed.
+
+The agent checked the FFmpeg filter implementation and verified with
+`showinfo` that `-export_side_data +venc_params` exports 3,600 blocks for
+the BBB frame. `block=1` consumes those encoding parameters, while the
+arrows use separately exported motion vectors. The client fallback and the
+Docker worker now pass both export options before `-i`. The filter keeps
+`block=1` and omits the optional QP tint to keep the original scene colors.
+The regression test checks both options and their ordering.
+
+The agent rebuilt Compose, requested the video again, and extracted the same
+frame position for comparison.
+
+```powershell
+docker compose -f S2/docker-compose.yml up --build -d --wait
+docker compose -f S2/docker-compose.yml run --rm --no-deps api pytest S2/tests -q --cov=S2/app --cov=S2/services --cov-report=term --cov-fail-under=70
+curl.exe --fail -sS -o S2/ex7-macroblocks-motion/BigBuckBunny_macroblocks_mv.mp4 -w 'HTTP %{http_code} bytes %{size_download}\n' -F 'file=@S2/video/BigBuckBunny.mp4;type=video/mp4' http://127.0.0.1:8000/video/macroblocks
+ffmpeg -v error -y -i S2/ex7-macroblocks-motion/BigBuckBunny_macroblocks_mv.mp4 -vf 'select=eq(n\,30)' -frames:v 1 S2/ex7-macroblocks-motion/endpoint-frame.png
+ffprobe -v error -show_streams -show_format -of json -o S2/ex7-macroblocks-motion/ffprobe-output.json S2/ex7-macroblocks-motion/BigBuckBunny_macroblocks_mv.mp4
+```
+
+The endpoint returned HTTP 200 and 2,088,313 bytes. The extracted frame shows
+the macroblock outlines and motion arrows together. FFprobe reports 1280x720
+H.264 video and AAC audio. The tests reported 57 passed and 82.93% coverage
+with the existing Starlette/httpx warning.

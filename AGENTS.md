@@ -85,7 +85,9 @@ Current S2 video routes are `/video/resize` (resolution), `/video/chroma`
 `/video/package` (one video plus AAC, MP3, and AC3 audio tracks). Keep their
 FFmpeg output settings explicit when measuring results so comparisons are
 reproducible. `/video/tracks` reports the number, type, and codec of each
-stream.
+stream. `/video/macroblocks` must use `-flags2 +export_mvs` before decoding and
+must be visually checked because `codecview` otherwise may produce a valid
+video with no motion-vector overlay.
 
 ## 3. Image-coding terminology and limits
 

@@ -20,6 +20,7 @@ FFMPEG_TIMEOUT_SECONDS = 30
 VIDEO_FFMPEG_TIMEOUT_SECONDS = 300
 VIDEO_INFO_TIMEOUT_SECONDS = 60
 VIDEO_PACKAGE_TIMEOUT_SECONDS = 300
+VIDEO_MV_TIMEOUT_SECONDS = 300
 WORKER_SLOTS = threading.BoundedSemaphore(value=4)
 
 
@@ -127,6 +128,25 @@ def package_video_audio_tracks(input_path: Path, output_path: Path):
         capture_output=True,
         text=True,
         timeout=VIDEO_PACKAGE_TIMEOUT_SECONDS,
+    )
+
+
+def visualize_macroblocks_motion(input_path: Path, output_path: Path):
+    """Render motion vectors and codec block boundaries with codecview."""
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-flags2", "+export_mvs",
+            "-export_side_data", "+venc_params", "-i", str(input_path),
+            "-map", "0:v:0", "-map", "0:a?",
+            "-vf", "codecview=mv=pf+bf+bb:block=1",
+            "-c:v", "libx264", "-preset", "fast", "-crf", "23",
+            "-pix_fmt", "yuv420p", "-c:a", "copy",
+            "-movflags", "+faststart", str(output_path),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=VIDEO_MV_TIMEOUT_SECONDS,
     )
 
 def compute_ffmpeg_metrics(compressed_path: str, original_path: str):
@@ -330,6 +350,12 @@ class FFmpegHandler(BaseHTTPRequestHandler):
             elif self.path == "/video/tracks":
                 input_path = shared_path(data["input_path"], "input_path")
                 self._send_json(200, probe_video_tracks(input_path))
+
+            elif self.path == "/video/macroblocks":
+                input_path = shared_path(data["input_path"], "input_path")
+                output_path = shared_path(data["output_path"], "output_path")
+                visualize_macroblocks_motion(input_path, output_path)
+                self._send_json(200, {"status": "ok", "output_path": str(output_path)})
 
             elif self.path == "/chroma":
                 mode = data["mode"]

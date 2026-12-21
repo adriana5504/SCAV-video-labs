@@ -1,0 +1,42 @@
+S2 Exercise 7 - macroblocks and motion vectors
+
+Endpoint: POST /video/macroblocks
+Input: S2/video/BigBuckBunny.mp4
+Endpoint response: HTTP 200
+Output: S2/ex7-macroblocks-motion/BigBuckBunny_macroblocks_mv.mp4
+Output size: 2,088,313 bytes
+
+First command attempted (wrong):
+
+ffmpeg -y -i S2/video/BigBuckBunny.mp4 -vf "codecview=mv=pf+bf+bb:qp=1:block=1" -c:v libx264 -preset fast -crf 23 -c:a copy -movflags +faststart S2/ex7-macroblocks-motion/first-attempt-no-export.mp4 -loglevel warning
+
+What was wrong:
+
+The first command completed successfully with neither overlay. Adding
++export_mvs enabled the arrows only, as seen in the historical correct-frame.png.
+The initial interpretation of that frame as showing both overlays was wrong.
+The block filter needs a separate export of video encoding parameters.
+
+Correct command used by the endpoint:
+
+ffmpeg -y -flags2 +export_mvs -export_side_data +venc_params -i input.mp4 -map 0:v:0 -map 0:a? -vf "codecview=mv=pf+bf+bb:block=1" -c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p -c:a copy -movflags +faststart output.mp4
+
+Why it is correct:
+
+- -flags2 +export_mvs makes decoded motion-vector side data available.
+- codecview=mv=pf+bf+bb draws forward vectors for P frames and forward/backward
+  vectors for B frames.
+- -export_side_data +venc_params exports block geometry. The block=1 option
+  draws the reported boundaries. FFmpeg showinfo reports 3,600 blocks for a
+  1280x720 BBB frame, corresponding to 80 by 45 H.264 macroblocks.
+- QP tinting is disabled to keep the scene colors visible behind the overlays.
+- The video is re-encoded for the overlay and the original compatible audio is
+  copied.
+
+Visual verification:
+
+endpoint-frame.png shows frame 30 (zero-based) from the corrected Docker
+endpoint response. The macroblock grid is visible across the image, and the
+motion arrows are visible around the rabbit and tree. The first-attempt-frame.png
+comparison shows neither overlay. The older correct-frame.png shows arrows only.
+ffprobe-output.json confirms 1280x720 H.264 video and AAC audio.

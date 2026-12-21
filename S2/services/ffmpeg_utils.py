@@ -9,6 +9,7 @@ FFMPEG_TIMEOUT_SECONDS = 30
 VIDEO_FFMPEG_TIMEOUT_SECONDS = 300
 VIDEO_INFO_TIMEOUT_SECONDS = 60
 VIDEO_PACKAGE_TIMEOUT_SECONDS = 300
+VIDEO_MV_TIMEOUT_SECONDS = 300
 
 
 def _fraction_to_float(value):
@@ -276,6 +277,36 @@ class FFmpegUtils:
             timeout=VIDEO_INFO_TIMEOUT_SECONDS,
         )
         return normalize_track_probe(json.loads(probe.stdout))
+
+
+    def visualize_macroblocks_motion(self, input_path, output_path):
+        """Overlay codec motion vectors and block boundaries on a video."""
+        if self.service_url:
+            response = httpx.post(
+                f"{self.service_url}/video/macroblocks",
+                json={
+                    "input_path": str(input_path),
+                    "output_path": str(output_path),
+                },
+                timeout=VIDEO_MV_TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+            return str(output_path)
+
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-flags2", "+export_mvs",
+                "-export_side_data", "+venc_params", "-i", str(input_path),
+                "-map", "0:v:0", "-map", "0:a?",
+                "-vf", "codecview=mv=pf+bf+bb:block=1",
+                "-c:v", "libx264", "-preset", "fast", "-crf", "23",
+                "-pix_fmt", "yuv420p", "-c:a", "copy",
+                "-movflags", "+faststart", str(output_path),
+            ],
+            check=True,
+            timeout=VIDEO_MV_TIMEOUT_SECONDS,
+        )
+        return str(output_path)
 
 
     def resize_mitat(self, input_path, output_path):

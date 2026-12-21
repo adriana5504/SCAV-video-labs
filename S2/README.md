@@ -44,7 +44,7 @@ flowchart LR
     Main --> JPEG
     Main --> FFClient
     Main -->|"Write temp input / read output"| Volume
-    FFClient -->|"POST /resize, /video/resize, /video/chroma,<br/>/video/info, /video/package, /video/tracks,<br/>/chroma, /battle"| Worker
+    FFClient -->|"POST /resize, /video/resize, /video/chroma,<br/>/video/info, /video/package, /video/tracks,<br/>/video/macroblocks, /chroma, /battle"| Worker
     Worker -->|"Read input / Write output"| Volume
     Worker --> Bin
     Main -->|"JSON / image/png"| Client
@@ -73,6 +73,7 @@ S2/
 ├── ex4-video-info/           # Exercise 4 example ffprobe response
 ├── ex5-bbb-container/        # Exercise 5 four-track ffprobe evidence
 ├── ex6-track-counter/        # Exercise 6 track-counter response
+├── ex7-macroblocks-motion/   # Exercise 7 video and visual verification
 ├── Dockerfile               # FastAPI container
 ├── docker-compose.yml       # Multi-container orchestration
 └── requirements.txt         # Python dependencies
@@ -292,7 +293,28 @@ The tested response is saved in `ex6-track-counter/example-response.json`.
 
 ---
 
-### 9. Image Chroma Subsampling — `POST /image/chroma`
+### 9. Macroblocks and Motion Vectors — `POST /video/macroblocks`
+Produces an MP4 with two FFmpeg `codecview` overlays. The decoder exports motion
+vectors with `-flags2 +export_mvs` and block geometry with
+`-export_side_data +venc_params`. The filter `codecview=mv=pf+bf+bb:block=1`
+draws P- and B-frame arrows and outlines the H.264 macroblocks reported by the
+decoder. Both export options go before `-i`. The block overlay depends on the
+input decoder providing that geometry.
+
+```bash
+curl -X POST "http://localhost:8000/video/macroblocks" \
+  -F "file=@video/BigBuckBunny.mp4" \
+  --output BigBuckBunny_macroblocks_mv.mp4
+```
+
+The [verified endpoint frame](ex7-macroblocks-motion/endpoint-frame.png) shows
+the macroblock outlines across the image and motion arrows around the rabbit
+and tree. The [verification notes](ex7-macroblocks-motion/verification.txt)
+record the first command and the separate fix for the missing block boundaries.
+
+---
+
+### 10. Image Chroma Subsampling — `POST /image/chroma`
 Applies chroma subsampling (`4:4:4`, `4:2:2`, `4:2:0`) via FFmpeg raw YUV conversion and returns the reconstructed PNG image.
 
 ```bash
@@ -304,7 +326,7 @@ curl -X POST "http://localhost:8000/image/chroma" \
 
 ---
 
-### 10. Mini-JPEG Encoder — `POST /jpeg/encode`
+### 11. Mini-JPEG Encoder — `POST /jpeg/encode`
 Compresses an uploaded image in grayscale using our custom 8x8 block pipeline (2D DCT $\rightarrow$ IJG quantization $\rightarrow$ zigzag scan $\rightarrow$ Run-Length Encoding) and reports size and PSNR metrics.
 
 ```bash
@@ -327,7 +349,7 @@ curl -X POST "http://localhost:8000/jpeg/encode" \
 
 ---
 
-### 11. JPEG vs JPEG2000 Codec Battle — `POST /battle`
+### 12. JPEG vs JPEG2000 Codec Battle — `POST /battle`
 Compresses the uploaded image to both **JPEG** (`-q:v`) and **JPEG2000** (`libopenjpeg`, `-compression_level`) selecting the closest result from a finite search (`target_size_bytes`), then evaluates both outputs with FFmpeg's `psnr` and `ssim` filters.
 
 ```bash

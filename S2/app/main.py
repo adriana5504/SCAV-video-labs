@@ -430,6 +430,40 @@ async def video_tracks_endpoint(file: UploadFile = File(...)):
 
     return result
 
+
+# S2 Exercise 7: visualize motion vectors and codec block information.
+@app.post("/video/macroblocks")
+async def video_macroblocks_endpoint(file: UploadFile = File(...)):
+    shared_dir = Path("/data") if Path("/data").is_dir() else None
+    with tempfile.TemporaryDirectory(dir=shared_dir) as temp_dir:
+        input_path = Path(temp_dir) / "input.mp4"
+        output_path = Path(temp_dir) / "macroblocks_motion.mp4"
+        await save_upload_file(file, input_path, MAX_VIDEO_UPLOAD_BYTES)
+
+        ffmpeg = FFmpegUtils()
+        try:
+            await run_processing(
+                ffmpeg.visualize_macroblocks_motion,
+                input_path,
+                output_path,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise HTTPException(status_code=504, detail="FFmpeg motion-vector visualization timed out") from error
+        except (subprocess.CalledProcessError, FileNotFoundError, httpx.HTTPError) as error:
+            raise HTTPException(status_code=500, detail=f"FFmpeg motion-vector visualization failed: {error}") from error
+
+        if not output_path.is_file():
+            raise HTTPException(status_code=500, detail="FFmpeg did not produce the visualization video")
+        if output_path.stat().st_size > MAX_VIDEO_OUTPUT_BYTES:
+            raise HTTPException(status_code=413, detail="Visualization video is too large")
+        result_bytes = output_path.read_bytes()
+
+    return StreamingResponse(
+        io.BytesIO(result_bytes),
+        media_type="video/mp4",
+        headers={"Content-Disposition": 'attachment; filename="macroblocks_motion.mp4"'},
+    )
+
 # Endpoint 3 for chroma subsampling
 @app.post("/image/chroma")
 async def chroma_endpoint(
