@@ -538,3 +538,54 @@ one H.264 stream at 256x420, 24 fps, 168 frames and 7 seconds. The agent viewed
 the captured frame and checked the three stacked panels. The README records
 their order as Y (top), U/Cb (middle), and V/Cr (bottom). The full test suite
 reported 58 passed, 81.40% coverage, and the existing Starlette/httpx warning.
+
+## S2 Exercise 9 - GOP explorer
+
+### Exact user prompt
+
+> **9) GOP explorer**
+>
+> - Create an endpoint that returns the **frame type sequence** (I / P / B) and the size of each frame
+> - Encode BBB with different **`-g`** and **`-bf`** values and compare
+> - Explain what you see in **one paragraph, written by you, without AI**
+>
+> **Deliver: JSON or chart + your own paragraph**
+>
+> Professor note: Expected: I frames are the biggest, B frames the smallest, a longer GOP means a smaller file but slower seeking and worse error recovery.
+
+### Agent actions and verification
+
+The agent checked the S2 repository instructions and the fields returned by
+FFprobe on the supplied BBB clip. An initial PowerShell search used Bash brace
+expansion and failed to parse. The agent reran it with explicit file paths.
+The new endpoint delegates to the worker, which gets picture types, compressed
+packet sizes, keyframe flags, and presentation timestamps in one FFprobe
+frame query.
+
+The agent encoded four variants on the host with FFmpeg 9.0.2 and libx264,
+using the same source, preset, CRF, pixel format, and video-only stream map.
+The x264 options set closed GOPs and disable scene-cut keyframes and adaptive
+B-frame placement for this comparison.
+
+```powershell
+docker compose -f S2/docker-compose.yml up --build -d --wait
+docker compose -f S2/docker-compose.yml run --rm --no-deps api pytest S2/tests -q --cov=S2/app --cov=S2/services --cov-report=term --cov-fail-under=70
+$dir = 'S2/ex9-gop-explorer'
+foreach ($g in 24, 96) {
+    foreach ($bf in 0, 3) {
+        $stem = "bbb-g${g}-bf${bf}"
+        $video = "$dir/$stem.mp4"
+        ffmpeg -v error -y -i S2/video/BigBuckBunny.mp4 -map 0:v:0 -an -c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p -g $g -bf $bf -x264-params 'scenecut=0:b-adapt=0:open-gop=0' $video
+        curl.exe --fail -sS -F "file=@$video;type=video/mp4" http://127.0.0.1:8000/video/gop -o "$dir/$stem.json"
+    }
+}
+```
+
+The agent used `Get-Item` to measure whole MP4 sizes, grouped endpoint frames
+by type to calculate counts and arithmetic means, and saved the results in
+`S2/ex9-gop-explorer/comparison.json`. All four HTTP requests succeeded.
+Each response contained 168 frames with ascending timestamps and positive
+packet sizes. The two `-bf 0` runs each returned zero B frames. Docker tests
+reported 59 passed and 79.85% coverage with the existing TestClient warning.
+
+The student supplies the interpretation paragraph independently.

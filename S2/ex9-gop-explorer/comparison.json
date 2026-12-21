@@ -1,0 +1,112 @@
+[
+    {
+        "g":  24,
+        "bf":  0,
+        "file_size_bytes":  1660075,
+        "frame_count":  168,
+        "keyframe_indices":  [
+                                 0,
+                                 24,
+                                 48,
+                                 72,
+                                 96,
+                                 120,
+                                 144
+                             ],
+        "frame_type_stats":  {
+                                 "I":  {
+                                           "count":  7,
+                                           "mean_size_bytes":  127267.43
+                                       },
+                                 "P":  {
+                                           "count":  161,
+                                           "mean_size_bytes":  4767.76
+                                       },
+                                 "B":  {
+                                           "count":  0,
+                                           "mean_size_bytes":  null
+                                       }
+                             },
+        "frame_data":  "bbb-g24-bf0.json"
+    },
+    {
+        "g":  24,
+        "bf":  3,
+        "file_size_bytes":  1553827,
+        "frame_count":  168,
+        "keyframe_indices":  [
+                                 0,
+                                 24,
+                                 48,
+                                 72,
+                                 96,
+                                 120,
+                                 144
+                             ],
+        "frame_type_stats":  {
+                                 "I":  {
+                                           "count":  7,
+                                           "mean_size_bytes":  129374.29
+                                       },
+                                 "P":  {
+                                           "count":  42,
+                                           "mean_size_bytes":  13694.4
+                                       },
+                                 "B":  {
+                                           "count":  119,
+                                           "mean_size_bytes":  589.46
+                                       }
+                             },
+        "frame_data":  "bbb-g24-bf3.json"
+    },
+    {
+        "g":  96,
+        "bf":  0,
+        "file_size_bytes":  1035853,
+        "frame_count":  168,
+        "keyframe_indices":  [
+                                 0,
+                                 96
+                             ],
+        "frame_type_stats":  {
+                                 "I":  {
+                                           "count":  2,
+                                           "mean_size_bytes":  99379
+                                       },
+                                 "P":  {
+                                           "count":  166,
+                                           "mean_size_bytes":  5033.36
+                                       },
+                                 "B":  {
+                                           "count":  0,
+                                           "mean_size_bytes":  null
+                                       }
+                             },
+        "frame_data":  "bbb-g96-bf0.json"
+    },
+    {
+        "g":  96,
+        "bf":  3,
+        "file_size_bytes":  948371,
+        "frame_count":  168,
+        "keyframe_indices":  [
+                                 0,
+                                 96
+                             ],
+        "frame_type_stats":  {
+                                 "I":  {
+                                           "count":  2,
+                                           "mean_size_bytes":  100654
+                                       },
+                                 "P":  {
+                                           "count":  42,
+                                           "mean_size_bytes":  15961.83
+                                       },
+                                 "B":  {
+                                           "count":  124,
+                                           "mean_size_bytes":  594.89
+                                       }
+                             },
+        "frame_data":  "bbb-g96-bf3.json"
+    }
+]

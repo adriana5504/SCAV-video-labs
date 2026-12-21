@@ -94,6 +94,33 @@ def probe_video_info(input_path: Path):
     return json.loads(result.stdout)
 
 
+def probe_video_gop(input_path: Path):
+    """Return display-order frames and their associated encoded packet sizes."""
+    result = subprocess.run(
+        [
+            "ffprobe", "-v", "error", "-protocol_whitelist", "file",
+            "-select_streams", "V:0", "-show_entries",
+            "frame=pict_type,pkt_size,key_frame,best_effort_timestamp_time",
+            "-of", "json", str(input_path),
+        ],
+        check=True, capture_output=True, text=True, timeout=VIDEO_INFO_TIMEOUT_SECONDS,
+    )
+    frames = []
+    for frame in json.loads(result.stdout).get("frames", []):
+        size = frame.get("pkt_size")
+        timestamp = frame.get("best_effort_timestamp_time")
+        frames.append({
+            "frame_index": len(frames),
+            "frame_type": frame.get("pict_type"),
+            "size_bytes": int(size) if size not in (None, "N/A") else None,
+            "key_frame": frame.get("key_frame") == 1,
+            "timestamp_seconds": float(timestamp) if timestamp not in (None, "N/A") else None,
+        })
+    if not frames:
+        raise ValueError("No video frames found")
+    return {"frame_count": len(frames), "frames": frames}
+
+
 def probe_video_tracks(input_path: Path):
     """Run ffprobe for stream index, media type, and codec."""
     result = subprocess.run(
@@ -364,6 +391,10 @@ class FFmpegHandler(BaseHTTPRequestHandler):
                 output_path = shared_path(data["output_path"], "output_path")
                 package_video_audio_tracks(input_path, output_path)
                 self._send_json(200, {"status": "ok", "output_path": str(output_path)})
+
+            elif self.path == "/video/gop":
+                input_path = shared_path(data["input_path"], "input_path")
+                self._send_json(200, probe_video_gop(input_path))
 
             elif self.path == "/video/tracks":
                 input_path = shared_path(data["input_path"], "input_path")

@@ -254,6 +254,21 @@ class FFmpegUtils:
         return str(output_path)
 
 
+    def video_gop(self, input_path):
+        """Inspect the frame types and encoded sizes of the first video stream."""
+        if self.service_url:
+            response = httpx.post(
+                f"{self.service_url}/video/gop",
+                json={"input_path": str(input_path)},
+                timeout=VIDEO_INFO_TIMEOUT_SECONDS + 5,
+            )
+            response.raise_for_status()
+            return response.json()
+
+        from S2.ffmpeg.server import probe_video_gop
+
+        return probe_video_gop(input_path)
+
     def count_video_tracks(self, input_path):
         """Count MP4 streams and return each stream type and codec."""
         if self.service_url:

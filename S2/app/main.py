@@ -495,6 +495,26 @@ async def video_histogram_endpoint(file: UploadFile = File(...)):
     )
 
 
+@app.post("/video/gop")
+async def video_gop_endpoint(file: UploadFile = File(...)):
+    """Return frame types and encoded packet sizes in presentation order."""
+    shared_dir = Path("/data") if Path("/data").is_dir() else None
+    with tempfile.TemporaryDirectory(dir=shared_dir) as temp_dir:
+        input_path = Path(temp_dir) / "input.mp4"
+        await save_upload_file(file, input_path, MAX_VIDEO_UPLOAD_BYTES)
+        try:
+            return await run_processing(FFmpegUtils().video_gop, input_path)
+        except (subprocess.TimeoutExpired, httpx.TimeoutException) as error:
+            raise HTTPException(status_code=504, detail="GOP inspection timed out") from error
+        except httpx.HTTPStatusError as error:
+            status = {400: 422, 429: 429, 504: 504}.get(error.response.status_code, 502)
+            raise HTTPException(status_code=status, detail="Could not inspect video frames") from error
+        except (subprocess.CalledProcessError, ValueError) as error:
+            raise HTTPException(status_code=422, detail="Could not inspect video frames") from error
+        except (FileNotFoundError, httpx.RequestError) as error:
+            raise HTTPException(status_code=502, detail="GOP inspector unavailable") from error
+
+
 # Endpoint 3 for chroma subsampling
 @app.post("/image/chroma")
 async def chroma_endpoint(

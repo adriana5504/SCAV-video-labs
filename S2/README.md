@@ -44,7 +44,7 @@ flowchart LR
     Main --> JPEG
     Main --> FFClient
     Main -->|"Write temp input / read output"| Volume
-    FFClient -->|"POST /resize, /video/resize, /video/chroma,<br/>/video/info, /video/package, /video/tracks,<br/>/video/macroblocks, /video/histogram, /chroma, /battle"| Worker
+    FFClient -->|"POST /resize, /video/resize, /video/chroma,<br/>/video/info, /video/package, /video/tracks,<br/>/video/macroblocks, /video/histogram, /video/gop, /chroma, /battle"| Worker
     Worker -->|"Read input / Write output"| Volume
     Worker --> Bin
     Main -->|"JSON / image/png"| Client
@@ -75,6 +75,7 @@ S2/
 ├── ex6-track-counter/        # Exercise 6 track-counter response
 ├── ex7-macroblocks-motion/   # Exercise 7 video and visual verification
 ├── ex8-yuv-histogram/        # Exercise 8 histogram screenshot
+├── ex9-gop-explorer/         # Exercise 9 comparison and per-frame JSON
 ├── Dockerfile               # FastAPI container
 ├── docker-compose.yml       # Multi-container orchestration
 └── requirements.txt         # Python dependencies
@@ -338,7 +339,28 @@ sample value occurs more often within the corresponding component.
 
 ---
 
-### 11. Image Chroma Subsampling — `POST /image/chroma`
+### 11. GOP Explorer — `POST /video/gop`
+
+Upload an MP4 as the multipart field `file`. The response lists the frames
+of the first video stream in presentation order. Each entry contains the
+zero-based frame index, picture type, encoded packet size in bytes, keyframe
+flag, and timestamp in seconds. The size comes from
+[FFprobe's frame packet metadata](https://ffmpeg.org/doxygen/5.1/structAVFrame.html).
+
+```bash
+curl --fail -F "file=@video/BigBuckBunny.mp4" \
+  http://localhost:8000/video/gop -o bbb-gop.json
+```
+
+The [comparison JSON](ex9-gop-explorer/comparison.json) lists file sizes,
+keyframe indices, and per-type counts and mean sizes for the four BBB
+encodes. Each row links by filename to a complete frame sequence saved from
+the endpoint. See the [experiment commands](PROMPTS.md#s2-exercise-9---gop-explorer)
+to regenerate the video-only MP4s.
+
+---
+
+### 12. Image Chroma Subsampling — `POST /image/chroma`
 Applies chroma subsampling (`4:4:4`, `4:2:2`, `4:2:0`) via FFmpeg raw YUV conversion and returns the reconstructed PNG image.
 
 ```bash
@@ -350,7 +372,7 @@ curl -X POST "http://localhost:8000/image/chroma" \
 
 ---
 
-### 12. Mini-JPEG Encoder — `POST /jpeg/encode`
+### 13. Mini-JPEG Encoder — `POST /jpeg/encode`
 Compresses an uploaded image in grayscale using our custom 8x8 block pipeline (2D DCT $\rightarrow$ IJG quantization $\rightarrow$ zigzag scan $\rightarrow$ Run-Length Encoding) and reports size and PSNR metrics.
 
 ```bash
@@ -373,7 +395,7 @@ curl -X POST "http://localhost:8000/jpeg/encode" \
 
 ---
 
-### 13. JPEG vs JPEG2000 Codec Battle — `POST /battle`
+### 14. JPEG vs JPEG2000 Codec Battle — `POST /battle`
 Compresses the uploaded image to both **JPEG** (`-q:v`) and **JPEG2000** (`libopenjpeg`, `-compression_level`) selecting the closest result from a finite search (`target_size_bytes`), then evaluates both outputs with FFmpeg's `psnr` and `ssim` filters.
 
 ```bash
