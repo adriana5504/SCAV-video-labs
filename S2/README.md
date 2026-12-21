@@ -7,7 +7,8 @@ uploaded MP4 to the FFmpeg worker and return a processed MP4 while copying
 compatible audio.
 
 A containerized REST API built with **FastAPI** and **FFmpeg** that exposes the
-copied P1 image services plus S2 video resolution and chroma processing.
+copied P1 image services plus S2 video resolution, chroma, metadata, and
+multi-track container processing.
 
 ---
 
@@ -43,7 +44,7 @@ flowchart LR
     Main --> JPEG
     Main --> FFClient
     Main -->|"Write temp input / read output"| Volume
-    FFClient -->|"POST /resize, /video/resize, /video/chroma,<br/>/video/info, /chroma, /battle"| Worker
+    FFClient -->|"POST /resize, /video/resize, /video/chroma,<br/>/video/info, /video/package, /chroma, /battle"| Worker
     Worker -->|"Read input / Write output"| Volume
     Worker --> Bin
     Main -->|"JSON / image/png"| Client
@@ -70,6 +71,7 @@ S2/
 ├── ex2-resolution/          # Exercise 2 output and ffprobe evidence
 ├── ex3-chroma/              # Exercise 3 outputs and size comparison
 ├── ex4-video-info/           # Exercise 4 example ffprobe response
+├── ex5-bbb-container/        # Exercise 5 four-track ffprobe evidence
 ├── Dockerfile               # FastAPI container
 ├── docker-compose.yml       # Multi-container orchestration
 └── requirements.txt         # Python dependencies
@@ -237,7 +239,31 @@ shortened for readability.
 
 ---
 
-### 7. Image Chroma Subsampling — `POST /image/chroma`
+### 7. BBB Container — `POST /video/package`
+Creates one MP4 containing the original H.264 video plus three audio tracks
+derived from its audio: AAC mono at 128 kb/s, MP3 stereo at the lower bitrate
+of 96 kb/s, and AC3 stereo at 192 kb/s. The audio tracks are labelled in the
+container so they can be identified in `ffprobe` or a media player.
+
+```bash
+curl -X POST "http://localhost:8000/video/package" \
+  -F "file=@video/BigBuckBunny.mp4" \
+  --output BigBuckBunny_4tracks.mp4
+```
+
+Verify that the output contains exactly four streams:
+
+```bash
+ffprobe -v error -show_streams -show_format -of json BigBuckBunny_4tracks.mp4
+```
+
+The saved proof is in `ex5-bbb-container/ffprobe-final.json`. The selected
+Exercise 4 fields, adapted to list all three audio tracks, are extracted in
+`ex5-bbb-container/relevant-data.json`.
+
+---
+
+### 8. Image Chroma Subsampling — `POST /image/chroma`
 Applies chroma subsampling (`4:4:4`, `4:2:2`, `4:2:0`) via FFmpeg raw YUV conversion and returns the reconstructed PNG image.
 
 ```bash
@@ -249,7 +275,7 @@ curl -X POST "http://localhost:8000/image/chroma" \
 
 ---
 
-### 8. Mini-JPEG Encoder — `POST /jpeg/encode`
+### 9. Mini-JPEG Encoder — `POST /jpeg/encode`
 Compresses an uploaded image in grayscale using our custom 8x8 block pipeline (2D DCT $\rightarrow$ IJG quantization $\rightarrow$ zigzag scan $\rightarrow$ Run-Length Encoding) and reports size and PSNR metrics.
 
 ```bash
@@ -272,7 +298,7 @@ curl -X POST "http://localhost:8000/jpeg/encode" \
 
 ---
 
-### 9. JPEG vs JPEG2000 Codec Battle — `POST /battle`
+### 10. JPEG vs JPEG2000 Codec Battle — `POST /battle`
 Compresses the uploaded image to both **JPEG** (`-q:v`) and **JPEG2000** (`libopenjpeg`, `-compression_level`) selecting the closest result from a finite search (`target_size_bytes`), then evaluates both outputs with FFmpeg's `psnr` and `ssim` filters.
 
 ```bash

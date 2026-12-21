@@ -289,3 +289,72 @@ It returned HTTP 200. The response contained `h264`, profile `High`, level
 `31`, aspect ratio `16:9`, `yuv420p`, `bt709`, duration `7.0`, bitrate
 `1332577`, FPS `24.0`, audio codec `aac`, and **168** frame types. The temporary
 shared `/data` directory was empty after the request.
+
+## S2 Exercise 5 - the BBB container
+
+### Exact user prompt
+
+> **5) The BBB container**
+>
+> - Export its audio as **AAC mono**, as **MP3 stereo** with a lower bitrate,
+>   and as **AC3**
+> - Package **the video + the 3 audio tracks** in a single .mp4 with FFmpeg
+>
+> **Deliver: endpoint + ffprobe output of the final MP4 showing 4 tracks**
+>
+> Professor note: Now it is explicit: one MP4, 1 video + 3 audio tracks. Note:
+> AC3 in MP4 is supported by FFmpeg.
+
+### Context supplied to the agent
+
+The agent used the repository-level `AGENTS.md`, which requires all work to
+stay in S2, P1/S1 to remain unchanged, FFmpeg commands to use argument lists
+and timeouts, and the actual supplied file `S2/video/BigBuckBunny.mp4`. The
+S2 README and prompt log were updated as required for this exercise.
+
+### Visible agent actions and decisions
+
+1. Inspected the existing S2 video routes, FFmpeg worker, Docker Compose
+   shared-volume setup, tests, and the supplied BBB streams.
+2. Added `POST /video/package`. The API saves the upload to a temporary shared
+   path, calls the worker, returns `video/mp4`, and cleans up the temporary
+   directory after reading the response.
+3. Added one FFmpeg operation with explicit maps: the H.264 video is copied;
+   the source audio is encoded three times as AAC mono at 128 kb/s, MP3 stereo
+   at 96 kb/s, and AC3 stereo at 192 kb/s. The lower MP3 bitrate is therefore
+   explicit rather than inferred.
+4. Added audio-track titles and tests for the endpoint and FFmpeg mapping in
+   `S2/tests/test_video_package.py`.
+5. Added the final `ffprobe` JSON and a stream summary under
+   `S2/ex5-bbb-container/`.
+
+### Verification record
+
+```powershell
+docker compose -f S2/docker-compose.yml up --build -d --wait
+docker compose -f S2/docker-compose.yml run --rm --no-deps api pytest S2/tests -q --cov=S2/app --cov=S2/services --cov-report=term-missing --cov-fail-under=70
+```
+
+Result: **50 passed**, one existing Starlette/httpx deprecation warning, and
+**84.17% coverage**.
+
+The real request was:
+
+```powershell
+curl.exe -sS -o S2/ex5-bbb-container/BigBuckBunny_4tracks.mp4 -w "HTTP %{http_code} bytes %{size_download}\n" -F "file=@S2/video/BigBuckBunny.mp4;type=video/mp4" http://127.0.0.1:8000/video/package
+ffprobe -v error -show_format -show_streams -of json S2/ex5-bbb-container/BigBuckBunny_4tracks.mp4 > S2/ex5-bbb-container/ffprobe-final.json
+```
+
+The endpoint returned `HTTP 200` and `1,539,203` bytes. The final MP4 has
+exactly four streams: stream 0 is H.264 video; stream 1 is AAC mono; stream 2
+is MP3 stereo at approximately 96 kb/s; and stream 3 is AC3 stereo at 192 kb/s.
+The complete `ffprobe` output is in `S2/ex5-bbb-container/ffprobe-final.json`.
+
+### Follow-up extraction of Exercise 4 fields
+
+The selected Exercise 4 fields were extracted from the final four-track file
+into `S2/ex5-bbb-container/relevant-data.json`. Because Exercise 5 has three
+audio streams, `audio` is an array containing AAC mono, MP3 stereo, and AC3
+stereo instead of the single-codec audio object used for Exercise 4. The video
+fields remain the same schema, and the frame section contains the 168-frame
+I/P/B sequence plus counts (`I=4`, `P=37`, `B=127`).

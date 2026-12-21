@@ -1,0 +1,15 @@
+S2 Exercise 5 - BBB container
+
+Endpoint: POST /video/package
+Input: S2/video/BigBuckBunny.mp4
+Response: HTTP 200
+Output: S2/ex5-bbb-container/BigBuckBunny_4tracks.mp4
+Output size: 1,539,203 bytes
+
+ffprobe stream summary:
+0 video h264 1280x720 yuv420p bitrate=1332577
+1 audio aac mono bitrate=119838
+2 audio mp3 stereo bitrate=96327
+3 audio ac3 stereo bitrate=192000
+
+The complete ffprobe JSON is saved in ffprobe-final.json.

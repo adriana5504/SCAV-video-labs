@@ -8,6 +8,7 @@ import os
 FFMPEG_TIMEOUT_SECONDS = 30
 VIDEO_FFMPEG_TIMEOUT_SECONDS = 300
 VIDEO_INFO_TIMEOUT_SECONDS = 60
+VIDEO_PACKAGE_TIMEOUT_SECONDS = 300
 
 
 def _fraction_to_float(value):
@@ -205,6 +206,38 @@ class FFmpegUtils:
             timeout=VIDEO_INFO_TIMEOUT_SECONDS,
         )
         return normalize_video_probe(json.loads(probe.stdout))
+
+
+    def package_video_audio_tracks(self, input_path, output_path):
+        """Create one MP4 containing the video and three encoded audio tracks."""
+        if self.service_url:
+            response = httpx.post(
+                f"{self.service_url}/video/package",
+                json={
+                    "input_path": str(input_path),
+                    "output_path": str(output_path),
+                },
+                timeout=VIDEO_PACKAGE_TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+            return str(output_path)
+
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-i", str(input_path),
+                "-map", "0:v:0", "-c:v", "copy",
+                "-map", "0:a:0", "-c:a:0", "aac", "-ac:a:0", "1", "-b:a:0", "128k",
+                "-map", "0:a:0", "-c:a:1", "libmp3lame", "-ac:a:1", "2", "-b:a:1", "96k",
+                "-map", "0:a:0", "-c:a:2", "ac3", "-ac:a:2", "2", "-b:a:2", "192k",
+                "-metadata:s:a:0", "title=AAC mono",
+                "-metadata:s:a:1", "title=MP3 stereo (96 kb/s)",
+                "-metadata:s:a:2", "title=AC3 stereo",
+                "-movflags", "+faststart", str(output_path),
+            ],
+            check=True,
+            timeout=VIDEO_PACKAGE_TIMEOUT_SECONDS,
+        )
+        return str(output_path)
 
 
     def resize_mitat(self, input_path, output_path):

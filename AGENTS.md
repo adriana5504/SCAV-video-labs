@@ -81,9 +81,10 @@ Docker command use `S2.*`, not `P1.*`. Do not rely on files being synchronized
 between P1 and S2 after the copy.
 
 Current S2 video routes are `/video/resize` (resolution), `/video/chroma`
-(4:4:4, 4:2:2, or 4:2:0), and `/video/info` (selected `ffprobe` metadata).
-Keep their FFmpeg output settings explicit when measuring results so
-comparisons are reproducible.
+(4:4:4, 4:2:2, or 4:2:0), `/video/info` (selected `ffprobe` metadata), and
+`/video/package` (one video plus AAC, MP3, and AC3 audio tracks). Keep their
+FFmpeg output settings explicit when measuring results so comparisons are
+reproducible.
 
 ## 3. Image-coding terminology and limits
 

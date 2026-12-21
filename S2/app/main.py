@@ -377,6 +377,40 @@ async def video_info_endpoint(file: UploadFile = File(...)):
 
     return result
 
+
+# S2 Exercise 5: one video plus three differently encoded audio tracks.
+@app.post("/video/package")
+async def video_package_endpoint(file: UploadFile = File(...)):
+    shared_dir = Path("/data") if Path("/data").is_dir() else None
+    with tempfile.TemporaryDirectory(dir=shared_dir) as temp_dir:
+        input_path = Path(temp_dir) / "input.mp4"
+        output_path = Path(temp_dir) / "bbb_4tracks.mp4"
+        await save_upload_file(file, input_path, MAX_VIDEO_UPLOAD_BYTES)
+
+        ffmpeg = FFmpegUtils()
+        try:
+            await run_processing(
+                ffmpeg.package_video_audio_tracks,
+                input_path,
+                output_path,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise HTTPException(status_code=504, detail="FFmpeg audio packaging timed out") from error
+        except (subprocess.CalledProcessError, FileNotFoundError, httpx.HTTPError) as error:
+            raise HTTPException(status_code=500, detail=f"FFmpeg audio packaging failed: {error}") from error
+
+        if not output_path.is_file():
+            raise HTTPException(status_code=500, detail="FFmpeg did not produce the packaged video")
+        if output_path.stat().st_size > MAX_VIDEO_OUTPUT_BYTES:
+            raise HTTPException(status_code=413, detail="Packaged video is too large")
+        result_bytes = output_path.read_bytes()
+
+    return StreamingResponse(
+        io.BytesIO(result_bytes),
+        media_type="video/mp4",
+        headers={"Content-Disposition": 'attachment; filename="bbb_4tracks.mp4"'},
+    )
+
 # Endpoint 3 for chroma subsampling
 @app.post("/image/chroma")
 async def chroma_endpoint(

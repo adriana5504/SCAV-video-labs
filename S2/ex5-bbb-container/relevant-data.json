@@ -1,0 +1,56 @@
+{
+  "container": {
+    "format_name": "mov,mp4,m4a,3gp,3g2,mj2"
+  },
+  "video": {
+    "codec_name": "h264",
+    "profile": "High",
+    "level": 31,
+    "displayed_aspect_ratio": "16:9",
+    "pix_fmt": "yuv420p",
+    "color_space": "bt709",
+    "duration": 7.0,
+    "bit_rate": 1332577,
+    "fps": 24.0
+  },
+  "audio": [
+    {
+      "stream_index": 1,
+      "codec_name": "aac",
+      "channels": 1,
+      "channel_layout": "mono",
+      "bit_rate": 119838,
+      "duration": 7.081995,
+      "title": "AAC mono"
+    },
+    {
+      "stream_index": 2,
+      "codec_name": "mp3",
+      "channels": 2,
+      "channel_layout": "stereo",
+      "bit_rate": 96327,
+      "duration": 7.081995,
+      "title": "MP3 stereo (96 kb/s)"
+    },
+    {
+      "stream_index": 3,
+      "codec_name": "ac3",
+      "channels": 2,
+      "channel_layout": "stereo",
+      "bit_rate": 192000,
+      "duration": 7.1,
+      "title": "AC3 stereo"
+    }
+  ],
+  "frames": {
+    "pict_type": {
+      "frame_count": 168,
+      "counts": {
+        "I": 4,
+        "P": 37,
+        "B": 127
+      },
+      "sequence": ["I", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "P", "P", "I", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "P", "P", "P", "I", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "B", "P", "B", "B", "B", "P"]
+    }
+  }
+}

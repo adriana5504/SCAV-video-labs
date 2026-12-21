@@ -19,6 +19,7 @@ MAX_TARGET_SIZE_BYTES = 50_000_000
 FFMPEG_TIMEOUT_SECONDS = 30
 VIDEO_FFMPEG_TIMEOUT_SECONDS = 300
 VIDEO_INFO_TIMEOUT_SECONDS = 60
+VIDEO_PACKAGE_TIMEOUT_SECONDS = 300
 WORKER_SLOTS = threading.BoundedSemaphore(value=4)
 
 
@@ -90,6 +91,27 @@ def probe_video_info(input_path: Path):
         timeout=VIDEO_INFO_TIMEOUT_SECONDS,
     )
     return json.loads(result.stdout)
+
+
+def package_video_audio_tracks(input_path: Path, output_path: Path):
+    """Mux copied video with AAC mono, MP3 stereo, and AC3 stereo tracks."""
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-i", str(input_path),
+            "-map", "0:v:0", "-c:v", "copy",
+            "-map", "0:a:0", "-c:a:0", "aac", "-ac:a:0", "1", "-b:a:0", "128k",
+            "-map", "0:a:0", "-c:a:1", "libmp3lame", "-ac:a:1", "2", "-b:a:1", "96k",
+            "-map", "0:a:0", "-c:a:2", "ac3", "-ac:a:2", "2", "-b:a:2", "192k",
+            "-metadata:s:a:0", "title=AAC mono",
+            "-metadata:s:a:1", "title=MP3 stereo (96 kb/s)",
+            "-metadata:s:a:2", "title=AC3 stereo",
+            "-movflags", "+faststart", str(output_path),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=VIDEO_PACKAGE_TIMEOUT_SECONDS,
+    )
 
 def compute_ffmpeg_metrics(compressed_path: str, original_path: str):
     res = subprocess.run(
@@ -282,6 +304,12 @@ class FFmpegHandler(BaseHTTPRequestHandler):
             elif self.path == "/video/info":
                 input_path = shared_path(data["input_path"], "input_path")
                 self._send_json(200, probe_video_info(input_path))
+
+            elif self.path == "/video/package":
+                input_path = shared_path(data["input_path"], "input_path")
+                output_path = shared_path(data["output_path"], "output_path")
+                package_video_audio_tracks(input_path, output_path)
+                self._send_json(200, {"status": "ok", "output_path": str(output_path)})
 
             elif self.path == "/chroma":
                 mode = data["mode"]
