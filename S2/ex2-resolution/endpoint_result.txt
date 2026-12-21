@@ -1,0 +1,11 @@
+Exercise 2 endpoint proof
+
+Input: S2/video/BigBuckBunny.mp4
+Endpoint: POST /video/resize
+Form data: width=640, height=360
+Response: HTTP 200
+Output: S2/ex2-resolution/BigBuckBunny_640x360.mp4
+Output size: 413555 bytes
+
+The two JSON files in this directory are the ffprobe output for the original
+input and the resized output.

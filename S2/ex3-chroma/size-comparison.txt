@@ -1,0 +1,19 @@
+S2 Exercise 3 - video chroma subsampling
+
+Input: S2/video/BigBuckBunny.mp4
+Input video: 1280x720, 7.082086 seconds
+Encoding held constant: libx264, preset=fast, crf=23; audio copied with -c:a copy
+
+Mode    FFmpeg pixel format  HTTP  Output bytes
+4:4:4   yuv444p               200   1,039,692
+4:2:2   yuv422p               200   1,132,127
+4:2:0   yuv420p               200   1,026,481
+
+Relative to 4:4:4:
+4:2:2 is +92,435 bytes (+8.89%)
+4:2:0 is -13,211 bytes (-1.27%)
+
+The measured ordering is not assumed from the raw-sample count alone: H.264
+rate-distortion decisions and this short source clip affect the final MP4
+size. The ffprobe files next to this report confirm the requested pixel format
+for each output and preserve the same 1280x720 dimensions and duration.

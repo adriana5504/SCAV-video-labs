@@ -1,0 +1,218 @@
+# S2 AI prompt records
+
+This directory began as a copy of P1. The historical P1 prompt records below
+are preserved as copied baseline material; the S2 Exercise 2 record starts
+here.
+
+- [Pau's existing conversation record](PROMPTS-pau.md)
+- [Adriana's existing prompt record](PROMPTS-adri.md)
+
+The linked records are preserved as supplied. This index does not claim to
+reconstruct omitted earlier conversations or code attachments.
+
+## Exercise 9 - infrastructure review (2026-12-07)
+
+### User prompt
+
+> Now do exercise 9.
+>
+> **9) AI review: your infrastructure**
+>
+> - Give your Dockerfiles and compose file to an AI and ask for a review: image size, running as root, layer caching, secrets...
+> - Measure your image size **before and after** (**`docker images`**)
+> - **`AI_REVIEW.md`**: suggestion -> accepted / rejected -> **why**
+>
+> **Rejecting a bad suggestion with a good reason scores more than accepting everything.**
+>
+> Professor note: Same format as S1 exercise 10, now on infrastructure. Typical good catches: slim base images, .dockerignore, non-root user, copying requirements.txt before the code.
+>
+> Also explain what you have done.
+
+### Context actually inspected by the AI
+
+`P1/Dockerfile`, `P1/ffmpeg/Dockerfile`, `P1/docker-compose.yml`,
+`P1/.dockerignore`, `P1/requirements.txt`, application and worker entry points,
+the existing test suite, and S1's review format. The AI also checked current
+Docker images, containers and volumes, and the official Docker documentation.
+No additional user prompt or independent AI reviewer was invented.
+
+### Decisions, verification and corrections
+
+See [AI_REVIEW.md](AI_REVIEW.md) for accepted/rejected suggestions, measured
+sizes and runtime verification. Changes made by the AI are identified there;
+they must not be presented as student-written manual fixes. The students'
+exercise 5 justification was not edited.
+
+Student manual corrections after this review: none recorded. The measured
+results were obtained by running the commands recorded in `AI_REVIEW.md`.
+
+## S2 Exercise 2 - resolution
+
+### Exact user prompt
+
+> We have to keep building from P1, so create a new folder /S2 with a copy of P1. So /P1 stays like this, and we work on /S2.
+>
+> (add this instruction in the AGENTS.md too)
+>
+> Now propose a solution for exercise 2:
+>
+> **2) Resolution**
+>
+> - Create an endpoint to change the resolution of Big Buck Bunny (FFmpeg in the backend)
+> - Free interpretation: output as you want
+>
+> **Deliver: endpoint + prompt in PROMPTS.md**
+>
+> Professor note: Warm-up with video instead of images. Check that the prompt used AI_CONTEXT.md.
+
+### Context supplied to the agent
+
+The agent was given the repository-level `AGENTS.md`, which is the general
+context file for every folder, including S2. It states that S2 is an
+independent Python package copied from P1, that P1 must remain unchanged, and
+that Exercise 2 should use an FFmpeg worker to resize an uploaded MP4 while
+preserving compatible audio.
+
+### Visible agent actions and decisions
+
+1. Inspected `AGENTS.md`, the S1/P1 structure, P1 application/services,
+   Dockerfiles, Compose file, README, tests, and requirements.
+2. Copied `P1/` recursively to `S2/` without overwriting an existing S2.
+3. Updated the root context file with the P1-preservation rule and S2 package
+   conventions.
+4. Changed copied S2 imports and Docker entrypoint from `P1.*` to `S2.*`, so
+   S2 runs as its own package rather than accidentally importing the original
+   P1 code.
+5. Added `POST /video/resize` in `S2/app/main.py`. It accepts an MP4 upload and
+   positive `width`/`height`, streams the upload to a temporary `/data` path,
+   calls `FFmpegUtils.resize_video`, reads the output before cleanup, and
+   returns `video/mp4` as `resized.mp4`.
+6. Added `resize_video` to `S2/services/ffmpeg_utils.py` and a matching
+   `/video/resize` operation in `S2/ffmpeg/server.py`. FFmpeg uses H.264 video,
+   `yuv420p`, `-movflags +faststart`, and `-c:a copy` for compatible audio.
+7. Added `S2/tests/test_video.py` for a successful response, an excessive
+   resolution, and an empty upload.
+8. Updated the copied S2 README with the route, curl example, and ffprobe
+   inspection command.
+
+### Verification record
+
+The first host-only targeted test attempt exposed a Windows temporary-directory
+permission problem in this environment before FFmpeg could run. The first
+Docker test attempt also exposed a test-double error: the monkeypatched method
+was missing its bound `self` argument. That was corrected manually, and the
+Docker test was run again.
+
+```powershell
+cd S2
+docker compose up --build -d --wait
+docker compose run --rm --no-deps api pytest S2/tests -q --cov=S2/app --cov=S2/services --cov-report=term-missing
+```
+
+Final result: **40 passed**, one existing Starlette/httpx deprecation warning,
+and **88.12% coverage**. Both Compose services were healthy. The root
+`AGENTS.md` was used as the general context file. No duplicate
+`S2/AI_CONTEXT.md` is kept.
+
+For the real Big Buck Bunny proof, run:
+
+```powershell
+curl -X POST "http://localhost:8000/video/resize" `
+  -F "file=@bbb_20s.mp4" -F "width=640" -F "height=360" `
+  --output bbb_640x360.mp4
+ffprobe -v error -show_streams -show_format -of json bbb_640x360.mp4
+```
+
+The supplied file `S2/video/BigBuckBunny.mp4` was processed with the endpoint:
+
+```text
+HTTP 200, output 413555 bytes
+```
+
+The output is `S2/ex2-resolution/BigBuckBunny_640x360.mp4`. The saved evidence is
+`S2/ex2-resolution/ffprobe_resized.json`; it reports an MP4 with an H.264 video
+stream at 640x360, `yuv420p`, 24 fps and 7 seconds, plus an AAC-LC stereo audio
+stream at 44.1 kHz. The shared `/data` volume was empty after the request.
+
+## S2 Exercise 3 - chroma subsampling
+
+### Exact user prompt
+
+> Now do exercise 3:
+>
+> **3) Chroma subsampling**
+>
+> - Create an endpoint to change the chroma subsampling of a video
+> - Compare file sizes: 4:4:4 vs 4:2:2 vs 4:2:0
+>
+> **Deliver: endpoint + prompt + size comparison**
+>
+> Explain what you do and why.
+>
+> Since we are doing new exercises (from S2), I think that we should
+> reorganize the S2 folder with all the `/ex(number)-(exercise)` folders from
+> P1 exercises. Maybe remove all the results from these folders, and create the
+> new results. For example create a `/S2/ex2-resolution` folder for the created
+> new Big Buck Bunny video (with new resolution).
+
+### Context supplied to the agent
+
+The agent was given the repository-level `AGENTS.md` as the general context
+file. It requires work to stay in S2, P1 to remain unchanged, FFmpeg commands
+to use argument lists and timeouts, temporary files to be cleaned, and actual
+media metadata to be measured rather than inferred. The supplied input is
+`S2/video/BigBuckBunny.mp4`.
+
+### Visible agent actions and decisions
+
+1. Inspected the existing S2 video endpoint, FFmpeg client/worker, tests,
+   Compose layout, README, and generated evidence directories.
+2. Added `POST /video/chroma` with a multipart MP4 upload and a mode limited to
+   `4:4:4`, `4:2:2`, or `4:2:0`.
+3. Added a worker operation at `/video/chroma`. It keeps the audio stream when
+   possible and encodes video with H.264, a fixed preset/CRF, and the requested
+   `yuv444p`, `yuv422p`, or `yuv420p` pixel format so the size comparison has
+   controlled encoding settings.
+4. Added endpoint and FFmpeg-command tests in `S2/tests/test_video_chroma.py`.
+5. Updated the S2 README with the route, curl example, and ffprobe command.
+6. Reorganized generated resolution evidence into `S2/ex2-resolution/` and
+   placed chroma outputs and measurements under `S2/ex3-chroma/`. The supplied
+   original remains at `S2/video/BigBuckBunny.mp4`.
+
+### Verification record
+
+The endpoint was exercised through the running Docker Compose API for all
+three modes. Each request returned HTTP 200. `ffprobe` confirmed `yuv444p`,
+`yuv422p`, and `yuv420p` respectively; the measured output sizes are recorded
+in `S2/ex3-chroma/size-comparison.txt` and the accompanying JSON files. The
+full S2 test suite was run in the API container: **43 passed**, one existing
+Starlette/httpx deprecation warning, and **86.49% coverage**. No failed attempt
+or manual correction was needed for Exercise 3.
+
+### Exact verification commands and visible results
+
+```powershell
+docker compose -f S2/docker-compose.yml up --build -d --wait
+docker compose -f S2/docker-compose.yml run --rm --no-deps api pytest S2/tests -q --cov=S2/app --cov=S2/services --cov-report=term-missing --cov-fail-under=70
+```
+
+The test command returned `43 passed` and `Total coverage: 86.49%`.
+
+```powershell
+curl.exe -sS -o S2/ex3-chroma/BigBuckBunny_444.mp4 -w "4:4:4 HTTP %{http_code} bytes %{size_download}\n" -F "file=@S2/video/BigBuckBunny.mp4;type=video/mp4" -F "mode=4:4:4" http://127.0.0.1:8000/video/chroma
+curl.exe -sS -o S2/ex3-chroma/BigBuckBunny_422.mp4 -w "4:2:2 HTTP %{http_code} bytes %{size_download}\n" -F "file=@S2/video/BigBuckBunny.mp4;type=video/mp4" -F "mode=4:2:2" http://127.0.0.1:8000/video/chroma
+curl.exe -sS -o S2/ex3-chroma/BigBuckBunny_420.mp4 -w "4:2:0 HTTP %{http_code} bytes %{size_download}\n" -F "file=@S2/video/BigBuckBunny.mp4;type=video/mp4" -F "mode=4:2:0" http://127.0.0.1:8000/video/chroma
+```
+
+Visible responses were:
+
+```text
+4:4:4 HTTP 200 bytes 1039692
+4:2:2 HTTP 200 bytes 1132127
+4:2:0 HTTP 200 bytes 1026481
+```
+
+`ffprobe -v error -show_format -show_streams -of json` was run on each output;
+the video pixel formats were `yuv444p`, `yuv422p`, and `yuv420p`, respectively.
+The API's `/data` volume was checked after the calls and contained no files,
+confirming temporary cleanup.

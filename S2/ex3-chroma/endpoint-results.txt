@@ -1,0 +1,11 @@
+POST /video/chroma endpoint results
+
+Input: S2/video/BigBuckBunny.mp4
+4:4:4 -> HTTP 200, S2/ex3-chroma/BigBuckBunny_444.mp4, 1,039,692 bytes
+4:2:2 -> HTTP 200, S2/ex3-chroma/BigBuckBunny_422.mp4, 1,132,127 bytes
+4:2:0 -> HTTP 200, S2/ex3-chroma/BigBuckBunny_420.mp4, 1,026,481 bytes
+
+ffprobe confirmation:
+4:4:4 -> yuv444p
+4:2:2 -> yuv422p
+4:2:0 -> yuv420p

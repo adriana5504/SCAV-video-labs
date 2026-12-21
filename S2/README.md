@@ -1,0 +1,261 @@
+# MP4 Video Service (S2)
+
+S2 is a working copy of P1. The P1 directory remains unchanged; new S2
+exercises and their evidence are implemented here. Exercise 2 adds
+`POST /video/resize`, and Exercise 3 adds `POST /video/chroma`; both send an
+uploaded MP4 to the FFmpeg worker and return a processed MP4 while copying
+compatible audio.
+
+A containerized REST API built with **FastAPI** and **FFmpeg** that exposes the
+copied P1 image services plus S2 video resolution and chroma processing.
+
+---
+
+## Architecture
+
+The system runs as a **multi-container Docker Compose application** composed of two isolated services communicating over an internal Docker bridge network and a shared volume (`/data`):
+
+* **`api` (Compose-generated container name, host `127.0.0.1:8000`)**: Python 3.12 + FastAPI service handling HTTP requests, input validation, NumPy/OpenCV/SciPy image processing (`color.py`, `jpeg/`), and delegating FFmpeg workloads via HTTP.
+* **`ffmpeg` (Compose-generated container name, internal port `8001`)**: Dedicated FFmpeg worker container running a lightweight Python HTTP microservice (`ffmpeg/server.py`) that executes `ffmpeg` and `ffprobe` commands on files stored in the shared `/data` volume.
+
+```mermaid
+flowchart LR
+    Client["Client / Swagger UI<br/>(HTTP :8000)"]
+
+    subgraph Docker["Docker Compose Network"]
+        subgraph API["api container (:8000)"]
+            Main["FastAPI App<br/>(S2/app/main.py)"]
+            Color["Color Service<br/>(BT.601 RGB ↔ YUV)"]
+            JPEG["Mini-JPEG Pipeline<br/>(DCT → Quant → Zigzag → RLE)"]
+            FFClient["FFmpegUtils HTTP Client<br/>(S2/services/ffmpeg_utils.py)"]
+        end
+
+        Volume[("Shared Volume<br/>/data")]
+
+        subgraph FFMPEG["ffmpeg container (:8001)"]
+            Worker["HTTP Worker<br/>(S2/ffmpeg/server.py)"]
+            Bin["FFmpeg & FFprobe CLI<br/>(scale, rawvideo, libopenjpeg, psnr, ssim)"]
+        end
+    end
+
+    Client -->|"REST Requests<br/>(JSON / multipart)"| Main
+    Main --> Color
+    Main --> JPEG
+    Main --> FFClient
+    Main -->|"Write temp input / read output"| Volume
+    FFClient -->|"POST /resize, /video/resize, /video/chroma,<br/>/chroma, /battle"| Worker
+    Worker -->|"Read input / Write output"| Volume
+    Worker --> Bin
+    Main -->|"JSON / image/png"| Client
+```
+
+---
+
+## Project Structure
+
+```text
+S2/
+├── app/
+│   └── main.py              # FastAPI endpoints
+├── ffmpeg/
+│   ├── Dockerfile           # FFmpeg + Python worker container
+│   └── server.py            # Internal HTTP microservice (:8001)
+├── services/
+│   ├── color.py             # BT.601 RGB <-> YUV conversions
+│   ├── ffmpeg_utils.py      # Client wrapper for FFmpeg worker / local fallback
+│   ├── metrics.py           # PSNR calculation
+│   ├── wavelets.py          # 2D DWT codec
+│   └── jpeg/                # Custom DCT, quantization, zigzag, and RLE pipeline
+├── tests/                   # Pytest unit and integration test suite
+├── ex2-resolution/          # Exercise 2 output and ffprobe evidence
+├── ex3-chroma/              # Exercise 3 outputs and size comparison
+├── Dockerfile               # FastAPI container
+├── docker-compose.yml       # Multi-container orchestration
+└── requirements.txt         # Python dependencies
+```
+
+---
+
+## Prerequisites
+
+* [Docker](https://docs.docker.com/get-docker/) and **Docker Compose** installed and running (e.g., Docker Desktop).
+* `curl` (or any HTTP client / browser to access Swagger UI at `http://localhost:8000/docs`).
+
+---
+
+## How to Run from Scratch
+
+1. **Clone the repository and navigate to the `S2` directory:**
+   ```bash
+   git clone https://github.com/adriana5504/SCAV-video-labs.git
+   cd SCAV-video-labs/S2
+   ```
+
+2. **Build and start both containers (`api` and `ffmpeg`):**
+   ```bash
+   docker compose up --build
+   ```
+   * The FastAPI documentation (Swagger UI) will be available at: **`http://localhost:8000/docs`**
+   * The internal FFmpeg worker listens on port `8001` inside the Docker network.
+
+3. **Run the automated test suite with coverage inside Docker:**
+   ```bash
+   docker compose run --rm api pytest --cov=S2/app --cov=S2/services --cov-report=term-missing
+   ```
+
+4. **Stop the containers:**
+   ```bash
+   docker compose down
+   ```
+
+---
+
+## API Endpoints & `curl` Examples
+
+Replace `sample.jpg` with the path to any local `.jpg` or `.png` image.
+
+### 1. Health Check — `GET /health`
+Checks that the API service is up and running.
+
+```bash
+curl -X GET "http://localhost:8000/health"
+```
+
+**Example response:**
+```json
+{"status": "ok"}
+```
+
+---
+
+### 2. RGB to YUV Conversion — `POST /color/rgb-to-yuv`
+Converts an RGB pixel (`0–255`) into YUV using the BT.601 standard.
+
+```bash
+curl -X POST "http://localhost:8000/color/rgb-to-yuv" \
+  -H "Content-Type: application/json" \
+  -d '{"r": 255, "g": 0, "b": 0}'
+```
+
+**Example response:**
+```json
+{"y": 82, "u": 90, "v": 240}
+```
+
+---
+
+### 3. Resize Image — `POST /image/resize`
+Resizes an uploaded image to `(width, height)` using FFmpeg's `scale` filter in the `ffmpeg` container and returns a PNG image.
+
+```bash
+curl -X POST "http://localhost:8000/image/resize" \
+  -F "file=@sample.jpg" \
+  -F "width=320" \
+  -F "height=240" \
+  --output resized.png
+```
+
+---
+
+### 4. Resize Video — `POST /video/resize`
+Uploads an MP4, resizes its video stream in the FFmpeg worker, copies a
+compatible audio stream, and returns a new MP4. The example uses the supplied
+Big Buck Bunny file when it is available locally.
+
+```bash
+curl -X POST "http://localhost:8000/video/resize" \
+  -F "file=@video/BigBuckBunny.mp4" \
+  -F "width=640" \
+  -F "height=360" \
+  --output bbb_640x360.mp4
+```
+
+Inspect the result instead of trusting the filename:
+
+```bash
+ffprobe -v error -show_streams -show_format -of json bbb_640x360.mp4
+```
+
+---
+
+### 5. Video Chroma Subsampling — `POST /video/chroma`
+Re-encodes the video stream with the selected chroma format (`4:4:4`,
+`4:2:2`, or `4:2:0`) and copies compatible audio. The codec, CRF, and preset
+are held constant so the output sizes can be compared fairly.
+
+```bash
+curl -X POST "http://localhost:8000/video/chroma" \
+  -F "file=@video/BigBuckBunny.mp4" \
+  -F "mode=4:2:0" \
+  --output BigBuckBunny_420.mp4
+```
+
+Inspect the pixel format and size for each result:
+
+```bash
+ffprobe -v error -select_streams v:0 \
+  -show_entries stream=pix_fmt,width,height -of json BigBuckBunny_420.mp4
+```
+
+### 6. Image Chroma Subsampling — `POST /image/chroma`
+Applies chroma subsampling (`4:4:4`, `4:2:2`, `4:2:0`) via FFmpeg raw YUV conversion and returns the reconstructed PNG image.
+
+```bash
+curl -X POST "http://localhost:8000/image/chroma" \
+  -F "file=@sample.jpg" \
+  -F "mode=4:2:0" \
+  --output chroma_420.png
+```
+
+---
+
+### 7. Mini-JPEG Encoder — `POST /jpeg/encode`
+Compresses an uploaded image in grayscale using our custom 8x8 block pipeline (2D DCT $\rightarrow$ IJG quantization $\rightarrow$ zigzag scan $\rightarrow$ Run-Length Encoding) and reports size and PSNR metrics.
+
+```bash
+curl -X POST "http://localhost:8000/jpeg/encode" \
+  -F "file=@sample.jpg" \
+  -F "quality=50"
+```
+
+**Example response:**
+```json
+{
+  "quality": 50,
+  "original_shape": [512, 512],
+  "original_size_bytes": 262144,
+  "rle_pairs_count": 14820,
+  "compressed_size_bytes": 29640,
+  "psnr_db": 36.42
+}
+```
+
+---
+
+### 8. JPEG vs JPEG2000 Codec Battle — `POST /battle`
+Compresses the uploaded image to both **JPEG** (`-q:v`) and **JPEG2000** (`libopenjpeg`, `-compression_level`) selecting the closest result from a finite search (`target_size_bytes`), then evaluates both outputs with FFmpeg's `psnr` and `ssim` filters.
+
+```bash
+curl -X POST "http://localhost:8000/battle" \
+  -F "file=@sample.jpg" \
+  -F "target_size_bytes=10000"
+```
+
+**Example response:**
+```json
+{
+  "target_size_bytes": 10000,
+  "jpeg": {
+    "q_v": 24,
+    "actual_size_bytes": 9939,
+    "psnr_db": 37.9946,
+    "ssim": 0.9658
+  },
+  "jpeg2000": {
+    "compression_level": 40,
+    "actual_size_bytes": 9768,
+    "psnr_db": 34.0581,
+    "ssim": 0.9397
+  }
+}
+```
