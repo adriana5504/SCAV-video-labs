@@ -501,3 +501,40 @@ The endpoint returned HTTP 200 and 2,088,313 bytes. The extracted frame shows
 the macroblock outlines and motion arrows together. FFprobe reports 1280x720
 H.264 video and AAC audio. The tests reported 57 passed and 82.93% coverage
 with the existing Starlette/httpx warning.
+
+## S2 Exercise 8 - YUV histogram
+
+### Exact user prompt
+
+> **8) YUV histogram**
+>
+> - Create an endpoint that outputs a video showing the **YUV histogram**
+> - Hint: FFmpeg **`histogram`** filter
+>
+> **Deliver: endpoint + a screenshot of the result**
+>
+> Where the luma and the chroma are in the screenshot?
+
+### Agent actions and verification
+
+The agent checked the repository layout and FFmpeg histogram options, then added
+`POST /video/histogram` with the existing shared-volume upload and worker pattern.
+The worker selects the first video stream and applies
+`format=yuv420p,histogram=display_mode=stack:components=7:level_height=128:scale_height=12,setsar=1`.
+The fixed 8-bit YUV format gives each panel 256 bins. Stack mode gives a
+stable top-to-bottom order for the three planes. The endpoint returns the
+histogram video without audio.
+
+```powershell
+docker compose -f S2/docker-compose.yml up --build -d --wait
+docker compose -f S2/docker-compose.yml run --rm --no-deps api pytest S2/tests -q --cov=S2/app --cov=S2/services --cov-report=term --cov-fail-under=70
+curl.exe --fail -sS -o S2/ex8-yuv-histogram/BigBuckBunny_yuv_histogram.mp4 -w 'HTTP %{http_code} bytes %{size_download}\n' -F 'file=@S2/video/BigBuckBunny.mp4;type=video/mp4' http://127.0.0.1:8000/video/histogram
+ffmpeg -v error -y -i S2/ex8-yuv-histogram/BigBuckBunny_yuv_histogram.mp4 -vf 'select=eq(n\,30)' -frames:v 1 -update 1 S2/ex8-yuv-histogram/screenshot.png
+ffprobe -v error -show_entries stream=codec_type,codec_name,width,height,avg_frame_rate,nb_frames,duration -of json S2/ex8-yuv-histogram/BigBuckBunny_yuv_histogram.mp4
+```
+
+The live Docker endpoint returned HTTP 200 and 58,954 bytes. FFprobe reported
+one H.264 stream at 256x420, 24 fps, 168 frames and 7 seconds. The agent viewed
+the captured frame and checked the three stacked panels. The README records
+their order as Y (top), U/Cb (middle), and V/Cr (bottom). The full test suite
+reported 58 passed, 81.40% coverage, and the existing Starlette/httpx warning.

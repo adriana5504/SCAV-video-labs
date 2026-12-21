@@ -131,6 +131,24 @@ def package_video_audio_tracks(input_path: Path, output_path: Path):
     )
 
 
+def render_video_histogram(input_path: Path, output_path: Path):
+    """Draw the Y, Cb, and Cr distributions in three stacked panels."""
+    subprocess.run(
+        [
+            "ffmpeg", "-y", "-protocol_whitelist", "file",
+            "-i", str(input_path), "-map", "0:v:0", "-an",
+            "-vf", "format=yuv420p,histogram=display_mode=stack:components=7:"
+            "level_height=128:scale_height=12,setsar=1",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart", str(output_path),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=VIDEO_FFMPEG_TIMEOUT_SECONDS,
+    )
+
+
 def visualize_macroblocks_motion(input_path: Path, output_path: Path):
     """Render motion vectors and codec block boundaries with codecview."""
     subprocess.run(
@@ -355,6 +373,12 @@ class FFmpegHandler(BaseHTTPRequestHandler):
                 input_path = shared_path(data["input_path"], "input_path")
                 output_path = shared_path(data["output_path"], "output_path")
                 visualize_macroblocks_motion(input_path, output_path)
+                self._send_json(200, {"status": "ok", "output_path": str(output_path)})
+
+            elif self.path == "/video/histogram":
+                input_path = shared_path(data["input_path"], "input_path")
+                output_path = shared_path(data["output_path"], "output_path")
+                render_video_histogram(input_path, output_path)
                 self._send_json(200, {"status": "ok", "output_path": str(output_path)})
 
             elif self.path == "/chroma":

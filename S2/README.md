@@ -44,7 +44,7 @@ flowchart LR
     Main --> JPEG
     Main --> FFClient
     Main -->|"Write temp input / read output"| Volume
-    FFClient -->|"POST /resize, /video/resize, /video/chroma,<br/>/video/info, /video/package, /video/tracks,<br/>/video/macroblocks, /chroma, /battle"| Worker
+    FFClient -->|"POST /resize, /video/resize, /video/chroma,<br/>/video/info, /video/package, /video/tracks,<br/>/video/macroblocks, /video/histogram, /chroma, /battle"| Worker
     Worker -->|"Read input / Write output"| Volume
     Worker --> Bin
     Main -->|"JSON / image/png"| Client
@@ -74,6 +74,7 @@ S2/
 ├── ex5-bbb-container/        # Exercise 5 four-track ffprobe evidence
 ├── ex6-track-counter/        # Exercise 6 track-counter response
 ├── ex7-macroblocks-motion/   # Exercise 7 video and visual verification
+├── ex8-yuv-histogram/        # Exercise 8 histogram screenshot
 ├── Dockerfile               # FastAPI container
 ├── docker-compose.yml       # Multi-container orchestration
 └── requirements.txt         # Python dependencies
@@ -314,7 +315,30 @@ record the first command and the separate fix for the missing block boundaries.
 
 ---
 
-### 10. Image Chroma Subsampling — `POST /image/chroma`
+### 10. YUV Histogram — `POST /video/histogram`
+
+Upload a video as multipart field `file`. The FFmpeg worker converts frames
+to 8-bit `yuv420p` and uses `histogram` in stack mode to render the three
+component distributions for each frame. The response is an MP4 of the
+histograms without audio.
+
+```bash
+curl --fail -F "file=@video/BigBuckBunny.mp4" \
+  http://localhost:8000/video/histogram -o BigBuckBunny_yuv_histogram.mp4
+```
+
+![Big Buck Bunny frame 30 histogram with Y on top, Cb in the middle, and Cr at the bottom](ex8-yuv-histogram/screenshot.png)
+
+- **Top, grayscale strip** — Y (luma).
+- **Middle, yellow-green to violet strip** — U (Cb, blue-difference chroma).
+- **Bottom, green to pink strip** — V (Cr, red-difference chroma).
+
+Left to right runs from low to high sample values. A taller bar means that
+sample value occurs more often within the corresponding component.
+
+---
+
+### 11. Image Chroma Subsampling — `POST /image/chroma`
 Applies chroma subsampling (`4:4:4`, `4:2:2`, `4:2:0`) via FFmpeg raw YUV conversion and returns the reconstructed PNG image.
 
 ```bash
@@ -326,7 +350,7 @@ curl -X POST "http://localhost:8000/image/chroma" \
 
 ---
 
-### 11. Mini-JPEG Encoder — `POST /jpeg/encode`
+### 12. Mini-JPEG Encoder — `POST /jpeg/encode`
 Compresses an uploaded image in grayscale using our custom 8x8 block pipeline (2D DCT $\rightarrow$ IJG quantization $\rightarrow$ zigzag scan $\rightarrow$ Run-Length Encoding) and reports size and PSNR metrics.
 
 ```bash
@@ -349,7 +373,7 @@ curl -X POST "http://localhost:8000/jpeg/encode" \
 
 ---
 
-### 12. JPEG vs JPEG2000 Codec Battle — `POST /battle`
+### 13. JPEG vs JPEG2000 Codec Battle — `POST /battle`
 Compresses the uploaded image to both **JPEG** (`-q:v`) and **JPEG2000** (`libopenjpeg`, `-compression_level`) selecting the closest result from a finite search (`target_size_bytes`), then evaluates both outputs with FFmpeg's `psnr` and `ssim` filters.
 
 ```bash

@@ -464,6 +464,37 @@ async def video_macroblocks_endpoint(file: UploadFile = File(...)):
         headers={"Content-Disposition": 'attachment; filename="macroblocks_motion.mp4"'},
     )
 
+@app.post("/video/histogram")
+async def video_histogram_endpoint(file: UploadFile = File(...)):
+    """Return a video of the per-frame Y, Cb, and Cr histograms."""
+    shared_dir = Path("/data") if Path("/data").is_dir() else None
+    with tempfile.TemporaryDirectory(dir=shared_dir) as temp_dir:
+        input_path = Path(temp_dir) / "input.mp4"
+        output_path = Path(temp_dir) / "yuv_histogram.mp4"
+        await save_upload_file(file, input_path, MAX_VIDEO_UPLOAD_BYTES)
+
+        try:
+            await run_processing(FFmpegUtils().video_histogram, input_path, output_path)
+        except (subprocess.TimeoutExpired, httpx.TimeoutException) as error:
+            raise HTTPException(status_code=504, detail="Histogram rendering timed out") from error
+        except (subprocess.CalledProcessError, FileNotFoundError, httpx.HTTPError) as error:
+            if isinstance(error, httpx.HTTPStatusError) and error.response.status_code == 504:
+                raise HTTPException(status_code=504, detail="Histogram rendering timed out") from error
+            raise HTTPException(status_code=500, detail="Could not render the video histogram") from error
+
+        if not output_path.is_file():
+            raise HTTPException(status_code=500, detail="FFmpeg did not produce the histogram video")
+        if output_path.stat().st_size > MAX_VIDEO_OUTPUT_BYTES:
+            raise HTTPException(status_code=413, detail="Histogram video is too large")
+        result = output_path.read_bytes()
+
+    return StreamingResponse(
+        io.BytesIO(result),
+        media_type="video/mp4",
+        headers={"Content-Disposition": 'attachment; filename="yuv_histogram.mp4"'},
+    )
+
+
 # Endpoint 3 for chroma subsampling
 @app.post("/image/chroma")
 async def chroma_endpoint(

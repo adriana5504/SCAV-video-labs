@@ -309,6 +309,22 @@ class FFmpegUtils:
         return str(output_path)
 
 
+    def video_histogram(self, input_path, output_path):
+        """Render stacked YUV histograms using the worker or local FFmpeg."""
+        if self.service_url:
+            response = httpx.post(
+                f"{self.service_url}/video/histogram",
+                json={"input_path": str(input_path), "output_path": str(output_path)},
+                timeout=VIDEO_FFMPEG_TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+            return str(output_path)
+
+        from S2.ffmpeg.server import render_video_histogram
+
+        render_video_histogram(input_path, output_path)
+        return str(output_path)
+
     def resize_mitat(self, input_path, output_path):
         subprocess.run(
             ["ffmpeg", "-y", "-i", str(input_path), "-vf", "scale=iw/2:ih/2", str(output_path)],
