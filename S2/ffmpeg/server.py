@@ -93,6 +93,22 @@ def probe_video_info(input_path: Path):
     return json.loads(result.stdout)
 
 
+def probe_video_tracks(input_path: Path):
+    """Run ffprobe for stream index, media type, and codec."""
+    result = subprocess.run(
+        [
+            "ffprobe", "-v", "error",
+            "-show_entries", "stream=index,codec_type,codec_name",
+            "-of", "json", str(input_path),
+        ],
+        check=True,
+        capture_output=True,
+        text=True,
+        timeout=VIDEO_INFO_TIMEOUT_SECONDS,
+    )
+    return json.loads(result.stdout)
+
+
 def package_video_audio_tracks(input_path: Path, output_path: Path):
     """Mux copied video with AAC mono, MP3 stereo, and AC3 stereo tracks."""
     subprocess.run(
@@ -310,6 +326,10 @@ class FFmpegHandler(BaseHTTPRequestHandler):
                 output_path = shared_path(data["output_path"], "output_path")
                 package_video_audio_tracks(input_path, output_path)
                 self._send_json(200, {"status": "ok", "output_path": str(output_path)})
+
+            elif self.path == "/video/tracks":
+                input_path = shared_path(data["input_path"], "input_path")
+                self._send_json(200, probe_video_tracks(input_path))
 
             elif self.path == "/chroma":
                 mode = data["mode"]

@@ -71,6 +71,19 @@ def normalize_video_probe(probe):
         },
     }
 
+
+def normalize_track_probe(probe):
+    """Return a count and the type/codec of every media stream."""
+    tracks = [
+        {
+            "index": stream.get("index"),
+            "type": stream.get("codec_type"),
+            "codec": stream.get("codec_name"),
+        }
+        for stream in probe.get("streams", [])
+    ]
+    return {"track_count": len(tracks), "tracks": tracks}
+
 class FFmpegUtils:
     def __init__(self):
         # When running with docker-compose, this points to http://ffmpeg:8001
@@ -238,6 +251,31 @@ class FFmpegUtils:
             timeout=VIDEO_PACKAGE_TIMEOUT_SECONDS,
         )
         return str(output_path)
+
+
+    def count_video_tracks(self, input_path):
+        """Count MP4 streams and return each stream type and codec."""
+        if self.service_url:
+            response = httpx.post(
+                f"{self.service_url}/video/tracks",
+                json={"input_path": str(input_path)},
+                timeout=VIDEO_INFO_TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+            return normalize_track_probe(response.json())
+
+        probe = subprocess.run(
+            [
+                "ffprobe", "-v", "error",
+                "-show_entries", "stream=index,codec_type,codec_name",
+                "-of", "json", str(input_path),
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=VIDEO_INFO_TIMEOUT_SECONDS,
+        )
+        return normalize_track_probe(json.loads(probe.stdout))
 
 
     def resize_mitat(self, input_path, output_path):

@@ -44,7 +44,7 @@ flowchart LR
     Main --> JPEG
     Main --> FFClient
     Main -->|"Write temp input / read output"| Volume
-    FFClient -->|"POST /resize, /video/resize, /video/chroma,<br/>/video/info, /video/package, /chroma, /battle"| Worker
+    FFClient -->|"POST /resize, /video/resize, /video/chroma,<br/>/video/info, /video/package, /video/tracks,<br/>/chroma, /battle"| Worker
     Worker -->|"Read input / Write output"| Volume
     Worker --> Bin
     Main -->|"JSON / image/png"| Client
@@ -72,6 +72,7 @@ S2/
 ├── ex3-chroma/              # Exercise 3 outputs and size comparison
 ├── ex4-video-info/           # Exercise 4 example ffprobe response
 ├── ex5-bbb-container/        # Exercise 5 four-track ffprobe evidence
+├── ex6-track-counter/        # Exercise 6 track-counter response
 ├── Dockerfile               # FastAPI container
 ├── docker-compose.yml       # Multi-container orchestration
 └── requirements.txt         # Python dependencies
@@ -263,7 +264,35 @@ Exercise 4 fields, adapted to list all three audio tracks, are extracted in
 
 ---
 
-### 8. Image Chroma Subsampling — `POST /image/chroma`
+### 8. Track Counter — `POST /video/tracks`
+Reads an MP4 with `ffprobe`, counts its streams, and reports each stream's
+index, media type, and codec. The Exercise 5 four-track MP4 is a useful test:
+one H.264 video stream plus AAC, MP3, and AC3 audio streams.
+
+```bash
+curl -X POST "http://localhost:8000/video/tracks" \
+  -F "file=@ex5-bbb-container/BigBuckBunny_4tracks.mp4"
+```
+
+Example response:
+
+```json
+{
+  "track_count": 4,
+  "tracks": [
+    {"index": 0, "type": "video", "codec": "h264"},
+    {"index": 1, "type": "audio", "codec": "aac"},
+    {"index": 2, "type": "audio", "codec": "mp3"},
+    {"index": 3, "type": "audio", "codec": "ac3"}
+  ]
+}
+```
+
+The tested response is saved in `ex6-track-counter/example-response.json`.
+
+---
+
+### 9. Image Chroma Subsampling — `POST /image/chroma`
 Applies chroma subsampling (`4:4:4`, `4:2:2`, `4:2:0`) via FFmpeg raw YUV conversion and returns the reconstructed PNG image.
 
 ```bash
@@ -275,7 +304,7 @@ curl -X POST "http://localhost:8000/image/chroma" \
 
 ---
 
-### 9. Mini-JPEG Encoder — `POST /jpeg/encode`
+### 10. Mini-JPEG Encoder — `POST /jpeg/encode`
 Compresses an uploaded image in grayscale using our custom 8x8 block pipeline (2D DCT $\rightarrow$ IJG quantization $\rightarrow$ zigzag scan $\rightarrow$ Run-Length Encoding) and reports size and PSNR metrics.
 
 ```bash
@@ -298,7 +327,7 @@ curl -X POST "http://localhost:8000/jpeg/encode" \
 
 ---
 
-### 10. JPEG vs JPEG2000 Codec Battle — `POST /battle`
+### 11. JPEG vs JPEG2000 Codec Battle — `POST /battle`
 Compresses the uploaded image to both **JPEG** (`-q:v`) and **JPEG2000** (`libopenjpeg`, `-compression_level`) selecting the closest result from a finite search (`target_size_bytes`), then evaluates both outputs with FFmpeg's `psnr` and `ssim` filters.
 
 ```bash

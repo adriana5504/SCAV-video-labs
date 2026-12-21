@@ -84,7 +84,8 @@ Current S2 video routes are `/video/resize` (resolution), `/video/chroma`
 (4:4:4, 4:2:2, or 4:2:0), `/video/info` (selected `ffprobe` metadata), and
 `/video/package` (one video plus AAC, MP3, and AC3 audio tracks). Keep their
 FFmpeg output settings explicit when measuring results so comparisons are
-reproducible.
+reproducible. `/video/tracks` reports the number, type, and codec of each
+stream.
 
 ## 3. Image-coding terminology and limits
 

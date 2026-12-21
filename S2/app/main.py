@@ -411,6 +411,25 @@ async def video_package_endpoint(file: UploadFile = File(...)):
         headers={"Content-Disposition": 'attachment; filename="bbb_4tracks.mp4"'},
     )
 
+
+# S2 Exercise 6: count MP4 tracks and identify their type and codec.
+@app.post("/video/tracks")
+async def video_tracks_endpoint(file: UploadFile = File(...)):
+    shared_dir = Path("/data") if Path("/data").is_dir() else None
+    with tempfile.TemporaryDirectory(dir=shared_dir) as temp_dir:
+        input_path = Path(temp_dir) / "input.mp4"
+        await save_upload_file(file, input_path, MAX_VIDEO_UPLOAD_BYTES)
+
+        ffmpeg = FFmpegUtils()
+        try:
+            result = await run_processing(ffmpeg.count_video_tracks, input_path)
+        except subprocess.TimeoutExpired as error:
+            raise HTTPException(status_code=504, detail="ffprobe track counting timed out") from error
+        except (subprocess.CalledProcessError, FileNotFoundError, httpx.HTTPError, json.JSONDecodeError) as error:
+            raise HTTPException(status_code=400, detail=f"Could not inspect video tracks: {error}") from error
+
+    return result
+
 # Endpoint 3 for chroma subsampling
 @app.post("/image/chroma")
 async def chroma_endpoint(

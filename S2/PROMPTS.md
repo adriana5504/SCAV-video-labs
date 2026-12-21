@@ -358,3 +358,57 @@ audio streams, `audio` is an array containing AAC mono, MP3 stereo, and AC3
 stereo instead of the single-codec audio object used for Exercise 4. The video
 fields remain the same schema, and the frame section contains the 168-frame
 I/P/B sequence plus counts (`I=4`, `P=37`, `B=127`).
+
+## S2 Exercise 6 - track counter
+
+### Exact user prompt
+
+> **6) Track counter**
+>
+> - Create an endpoint that reads an MP4 and says **how many tracks** it
+>   contains
+> - And the type and codec of each track
+>
+> **Deliver: endpoint tested with your MP4 from exercise 5**
+
+### Context supplied to the agent
+
+The agent used the repository-level `AGENTS.md`, the S2 Compose architecture,
+and the Exercise 5 output `S2/ex5-bbb-container/BigBuckBunny_4tracks.mp4`.
+P1 and S1 were not modified. README and PROMPTS were updated for this
+exercise.
+
+### Visible agent actions and decisions
+
+1. Added `POST /video/tracks`, which accepts an MP4 upload and stores it in a
+   temporary shared-volume path.
+2. Added an FFmpeg worker operation that runs `ffprobe` with only
+   `stream=index,codec_type,codec_name`, avoiding unnecessary metadata.
+3. Normalized the result to `track_count` and a `tracks` list containing each
+   stream's index, type, and codec.
+4. Added endpoint, empty-upload, normalization, and command-construction tests
+   in `S2/tests/test_video_tracks.py`.
+5. Tested the endpoint with the real four-track MP4 from Exercise 5 and saved
+   the response in `S2/ex6-track-counter/example-response.json`.
+
+### Verification record
+
+```powershell
+docker compose -f S2/docker-compose.yml up --build -d --wait
+docker compose -f S2/docker-compose.yml run --rm --no-deps api pytest S2/tests -q --cov=S2/app --cov=S2/services --cov-report=term-missing --cov-fail-under=70
+curl.exe -sS -X POST -F "file=@S2/ex5-bbb-container/BigBuckBunny_4tracks.mp4;type=video/mp4" http://127.0.0.1:8000/video/tracks -o S2/ex6-track-counter/example-response.json
+```
+
+The test suite returned **54 passed**, one existing Starlette/httpx
+deprecation warning, and **83.64% coverage**. The real endpoint returned:
+
+```json
+{"track_count":4,"tracks":[
+  {"index":0,"type":"video","codec":"h264"},
+  {"index":1,"type":"audio","codec":"aac"},
+  {"index":2,"type":"audio","codec":"mp3"},
+  {"index":3,"type":"audio","codec":"ac3"}
+]}
+```
+
+The temporary `/data` directory was empty after the request.
