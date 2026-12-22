@@ -10,6 +10,7 @@ VIDEO_FFMPEG_TIMEOUT_SECONDS = 300
 VIDEO_INFO_TIMEOUT_SECONDS = 60
 VIDEO_PACKAGE_TIMEOUT_SECONDS = 300
 VIDEO_MV_TIMEOUT_SECONDS = 300
+VIDEO_THUMBNAIL_TIMEOUT_SECONDS = 60
 
 
 def _fraction_to_float(value):
@@ -389,6 +390,26 @@ class FFmpegUtils:
         from P2.ffmpeg.server import convert_video
 
         convert_video(input_path, codec, output_path)
+
+    def video_thumbnail(self, input_path, timestamp, image_format, output_path):
+        if self.service_url:
+            response = httpx.post(
+                f"{self.service_url}/video/thumbnail",
+                json={
+                    "input_path": str(input_path),
+                    "timestamp": timestamp,
+                    "format": image_format,
+                    "output_path": str(output_path),
+                },
+                timeout=VIDEO_THUMBNAIL_TIMEOUT_SECONDS + 5,
+            )
+            response.raise_for_status()
+            return str(output_path)
+
+        from P2.ffmpeg.server import extract_video_thumbnail
+
+        extract_video_thumbnail(input_path, timestamp, image_format, output_path)
+        return str(output_path)
 
     def video_histogram(self, input_path, output_path):
         """Render stacked YUV histograms using the worker or local FFmpeg."""

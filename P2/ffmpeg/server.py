@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import subprocess
 import tempfile
@@ -27,6 +28,7 @@ VIDEO_FFMPEG_TIMEOUT_SECONDS = 300
 VIDEO_INFO_TIMEOUT_SECONDS = 60
 VIDEO_PACKAGE_TIMEOUT_SECONDS = 300
 VIDEO_MV_TIMEOUT_SECONDS = 300
+VIDEO_THUMBNAIL_TIMEOUT_SECONDS = 60
 WORKER_SLOTS = threading.BoundedSemaphore(value=4)
 
 
@@ -215,6 +217,40 @@ def convert_video(input_path: Path, codec: str, output_path: Path):
             "-b:a", "128k", "-ac", "2", *container_options, str(output_path),
         ],
         check=True, capture_output=True, text=True, timeout=VIDEO_FFMPEG_TIMEOUT_SECONDS,
+    )
+
+
+def extract_video_thumbnail(input_path: Path, timestamp: float, image_format: str, output_path: Path):
+    """Extract one frame at the requested time as a JPEG or PNG image."""
+    if not math.isfinite(timestamp) or timestamp < 0:
+        raise ValueError("Timestamp must be a finite non-negative number")
+    if image_format not in {"jpg", "png"}:
+        raise ValueError("Unsupported thumbnail format")
+
+    try:
+        probe = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-protocol_whitelist", "file",
+                "-select_streams", "V:0", "-show_entries", "stream=index",
+                "-of", "json", str(input_path),
+            ],
+            check=True, capture_output=True, text=True,
+            timeout=VIDEO_THUMBNAIL_TIMEOUT_SECONDS,
+        )
+    except subprocess.CalledProcessError as error:
+        raise ValueError("Unreadable or unsupported input video") from error
+    if not json.loads(probe.stdout).get("streams"):
+        raise ValueError("The upload has no video stream")
+
+    subprocess.run(
+        [
+            "ffmpeg", "-v", "error", "-nostdin", "-y", "-protocol_whitelist", "file",
+            "-i", str(input_path), "-ss", str(timestamp),
+            "-map", "0:V:0", "-frames:v", "1", "-f", "image2",
+            str(output_path),
+        ],
+        check=True, capture_output=True, text=True,
+        timeout=VIDEO_THUMBNAIL_TIMEOUT_SECONDS,
     )
 
 
@@ -471,6 +507,20 @@ class FFmpegHandler(BaseHTTPRequestHandler):
                 input_path = shared_path(data["input_path"], "input_path")
                 output_path = shared_path(data["output_path"], "output_path")
                 convert_video(input_path, data["codec"], output_path)
+                self._send_json(200, {"status": "ok"})
+
+            elif self.path == "/video/thumbnail":
+                timestamp = float(data["timestamp"])
+                image_format = data["format"]
+                if not math.isfinite(timestamp) or timestamp < 0:
+                    self._send_json(400, {"detail": "Timestamp must be a finite non-negative number"})
+                    return
+                if image_format not in {"jpg", "png"}:
+                    self._send_json(400, {"detail": "Unsupported thumbnail format"})
+                    return
+                input_path = shared_path(data["input_path"], "input_path")
+                output_path = shared_path(data["output_path"], "output_path")
+                extract_video_thumbnail(input_path, timestamp, image_format, output_path)
                 self._send_json(200, {"status": "ok"})
 
             elif self.path == "/video/histogram":

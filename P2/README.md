@@ -94,3 +94,23 @@ conversion. The codec trade-off experiment has its own controlled settings.
 The [verification record](PROMPTS.md#p2-exercise-2---codec-converter) includes
 the commands and results. The [FFprobe evidence](ex2-codec-converter/) is
 small enough to commit. Git ignores the generated MP4 and WebM files.
+
+## Video thumbnails
+
+`POST /video/thumbnail` accepts a multipart video `file`, a non-negative
+`timestamp` in seconds (default `1.0`), and `format` (`jpg` or `png`, default
+`jpg`). It returns one frame as a downloadable `image/jpeg` or `image/png`.
+Uploads use the existing 100 MiB video size limit and filename validation.
+The API delegates extraction to the FFmpeg worker; worker paths are restricted
+to `/data`, and probing/extraction each have a 60-second timeout.
+
+With the P2 stack running, request a PNG thumbnail at 2.5 seconds:
+
+```powershell
+curl.exe --fail -F "file=@P2/video/BigBuckBunny.mp4" -F "timestamp=2.5" -F "format=png" http://127.0.0.1:8002/video/thumbnail -o thumbnail.png
+```
+
+Invalid timestamps and uploads without a video stream return HTTP 422. Invalid
+upload filenames return 400, and timeouts return 504. FFmpeg failures return
+502. The verification log records the JPEG and PNG response headers, file
+signatures, error responses, and full test result.
