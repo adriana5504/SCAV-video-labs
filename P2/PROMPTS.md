@@ -172,3 +172,116 @@ five FFprobe records. The endpoint assumes a locally uploaded file readable
 by the installed decoders, encodes the first video and optional first audio
 only, and uses independent demonstration presets rather than equal-quality
 or equal-bitrate experimental settings.
+
+## P2 Issue — Video thumbnail endpoint
+
+### User prompt (verbatim)
+
+```text
+implemente el Issue, haz `push`.
+
+El issue es este:
+### escription
+Add a new endpoint `POST /video/thumbnail` to the FastAPI video service that extracts a single frame from an uploaded video at a given timestamp and returns it as a JPEG or PNG image.
+
+### Requirements
+
+- Endpoint: `POST /video/thumbnail`
+- Inputs (`multipart/form-data`):
+- `file`: uploaded video file (respect `MAX_VIDEO_UPLOAD_BYTES` and `validate_upload_filename`).
+- `timestamp`: float >= 0 (seconds, default `1.0`).
+- `format`: `"jpg"` or `"png"` (default `"jpg"`).
+- Architecture:
+- Reuse the existing `main.py` → `FFmpegUtils` → `server.py` pattern.
+- Validate paths with `shared_path` in `server.py` and keep timeouts bounded.
+- Response:
+- Returns the extracted image with the appropriate `media_type` (`image/jpeg` or `image/png`) and `Content-Disposition: attachment`.
+- Error handling:
+- Return `400`/`422` for invalid timestamp or non-video files, `504` on timeout, `500`/`502` on FFmpeg failure.
+```
+
+### Agent actions and corrections
+
+1. Confirmed the target service is `P2/`, inspected its upload helpers,
+   `FFmpegUtils`, worker path validation, tests, and Compose setup. Existing
+   staged edits to `P2/app/main.py` and `P2/ex6/index.html`, plus unrelated
+   untracked VMAF JSON files, were preserved.
+2. Added the API endpoint with bounded upload, filename checks, finite
+   non-negative timestamp and format validation, image download headers,
+   timeout/failure mapping, and temporary-directory cleanup. Added the
+   `FFmpegUtils` worker request and a worker implementation that probes for a
+   video stream, uses `shared_path` for input/output, and bounds both
+   FFprobe and FFmpeg subprocesses to 60 seconds.
+3. The host test command initially could not collect tests because FastAPI is
+   not installed in the host Python. The first API-container test attempt then
+   revealed that the API image does not include `P2/ffmpeg`; the test's
+   direct worker import was replaced with a focused worker-client delegation
+   test. The subsequent focused API tests passed.
+4. Added README usage instructions and tests for both formats, defaults,
+   invalid values, invalid filenames, upload-size enforcement, worker
+   delegation, timeout, FFmpeg failure, and temporary cleanup.
+
+### Commands and observed results
+
+```powershell
+python -m pytest P2/tests/test_video_thumbnail.py -q
+```
+
+Failed during collection: the host interpreter reported
+`ModuleNotFoundError: No module named 'fastapi'`.
+
+```powershell
+docker compose -f P2/docker-compose.yml run --build --rm --no-deps api pytest P2/tests/test_video_thumbnail.py -q
+```
+
+The first run failed during collection because `P2.ffmpeg` is not copied into
+the API image. After changing the test to exercise `FFmpegUtils` delegation
+instead, the same command reported **10 passed** (with the existing
+Starlette/httpx deprecation warning).
+
+```powershell
+docker compose -f P2/docker-compose.yml up --build -d --wait
+```
+
+Both the rebuilt API and FFmpeg worker became healthy. Live requests using
+`P2/video/BigBuckBunny.mp4` returned:
+
+| Request | Result |
+|---|---|
+| JPEG at 1.5 seconds | HTTP 200, `image/jpeg`, 67,258 bytes, attachment filename `thumbnail.jpg`, JPEG signature `FF-D8-FF` |
+| PNG at 2 seconds | HTTP 200, `image/png`, 843,008 bytes, attachment filename `thumbnail.png`, PNG signature `89-50-4E-47-0D-0A-1A-0A` |
+| Negative timestamp | HTTP 422 |
+| Non-video `P2/README.md` upload | HTTP 422 |
+
+The generated image and header files were removed after checking. The worker
+shared `/data` directory was empty after the requests.
+
+```powershell
+docker compose -f P2/docker-compose.yml run --build --rm --no-deps api pytest P2/tests -q --cov=P2/app --cov=P2/services --cov-report=term --cov-fail-under=70
+```
+
+The first final run was made after stopping the stack, so the API test
+container had no FFmpeg worker. It reported 5 unrelated inherited endpoint
+failures (`test_resize`, three `test_chroma` cases, and `test_battle`); the
+new thumbnail tests passed. The worker was started and the tests were rerun
+with the same API test command while the worker remained healthy:
+
+```powershell
+docker compose -f P2/docker-compose.yml up --build -d --wait
+docker compose -f P2/docker-compose.yml run --rm --no-deps api pytest P2/tests -q --cov=P2/app --cov=P2/services --cov-report=term --cov-fail-under=70
+```
+
+With the worker active, the full suite reported **76 passed**, **75.38% total
+coverage**, and one existing Starlette/httpx deprecation warning. The final
+live check against the rebuilt stack again returned HTTP 200 with
+`image/jpeg`, attachment filename `thumbnail.jpg`, and JPEG signature
+`FF-D8-FF`; a non-video upload returned 422. The shared-volume check and
+cleanup commands were:
+
+```powershell
+docker compose -f P2/docker-compose.yml exec -T api python -c "from pathlib import Path; print(list(Path('/data').iterdir()))"
+docker compose -f P2/docker-compose.yml down
+```
+
+The shared directory check printed `[]`; Compose stopped and removed the P2
+containers and network.

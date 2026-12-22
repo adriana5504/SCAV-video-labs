@@ -29,6 +29,16 @@ from P2.services.metrics import ImageMetrics
 
 app = FastAPI(title="P2 - MP4 Video Service")
 
+from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 # Keep request bodies bounded before OpenCV/FFmpeg see them.  The decoded-image
 # limit below also protects against compressed image bombs.
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
@@ -569,6 +579,56 @@ async def video_convert_endpoint(
 
         return FileResponse(
             output_path, media_type=f"video/{container}", filename=output_path.name,
+            background=BackgroundTask(job.cleanup),
+        )
+    except BaseException:
+        job.cleanup()
+        raise
+
+
+@app.post("/video/thumbnail", response_class=FileResponse)
+async def video_thumbnail_endpoint(
+    file: UploadFile = File(...),
+    timestamp: float = Form(1.0, ge=0),
+    image_format: Literal["jpg", "png"] = Form("jpg", alias="format"),
+):
+    """Extract a frame from an uploaded video and return it as an image."""
+    if not math.isfinite(timestamp):
+        raise HTTPException(status_code=422, detail="Timestamp must be finite")
+
+    shared_dir = Path("/data") if Path("/data").is_dir() else None
+    job = tempfile.TemporaryDirectory(dir=shared_dir)
+    input_path = Path(job.name) / "input"
+    output_path = Path(job.name) / f"thumbnail.{image_format}"
+
+    try:
+        await save_upload_file(file, input_path, MAX_VIDEO_UPLOAD_BYTES)
+        try:
+            await run_processing(
+                FFmpegUtils().video_thumbnail,
+                input_path,
+                timestamp,
+                image_format,
+                output_path,
+            )
+        except (subprocess.TimeoutExpired, httpx.TimeoutException) as error:
+            raise HTTPException(status_code=504, detail="Thumbnail extraction timed out") from error
+        except httpx.HTTPStatusError as error:
+            status = {400: 422, 429: 429, 504: 504}.get(error.response.status_code, 502)
+            raise HTTPException(status_code=status, detail="Could not extract video thumbnail") from error
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail="Invalid or unsupported video") from error
+        except (FileNotFoundError, subprocess.CalledProcessError, httpx.RequestError) as error:
+            raise HTTPException(status_code=502, detail="Thumbnail extraction failed") from error
+
+        if not output_path.is_file() or output_path.stat().st_size == 0:
+            raise HTTPException(status_code=502, detail="FFmpeg did not produce a thumbnail")
+
+        media_type = "image/jpeg" if image_format == "jpg" else "image/png"
+        return FileResponse(
+            output_path,
+            media_type=media_type,
+            filename=output_path.name,
             background=BackgroundTask(job.cleanup),
         )
     except BaseException:
