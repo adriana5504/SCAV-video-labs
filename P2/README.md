@@ -262,6 +262,10 @@ python -m http.server 8003 --directory P2/ex7-ai-pipeline
 Open <http://127.0.0.1:8003/>. The implementation and verification log are in
 [the Exercise 7 folder](ex7-ai-pipeline/README.md) and
 [PROMPTS.md](PROMPTS.md#p2-exercise-7---ai-pipeline).
+The AI review is recorded in
+[ex7-ai-pipeline/CODEX_REVIEW.md](ex7-ai-pipeline/CODEX_REVIEW.md).
+The human decisions and manual corrections are recorded in
+[ex7-ai-pipeline/HUMAN_REVIEW.md](ex7-ai-pipeline/HUMAN_REVIEW.md).
 
 ## Video thumbnails
 

@@ -42,14 +42,24 @@
     select:disabled { opacity:.48; cursor:not-allowed; } select:focus,input:focus,button:focus,video:focus { outline:2px solid var(--accent); outline-offset:2px; }
     button { width:100%; margin-top:16px; border:1px solid var(--accent); background:var(--accent-soft); color:var(--accent); padding:11px 14px; font:inherit; font-weight:650; cursor:pointer; }
     button:hover:not(:disabled) { filter:brightness(.94); } button:disabled { opacity:.45; cursor:not-allowed; }
-    .theme-toggle { width:auto; min-width:150px; margin-top:0; border-radius:999px; }
+    .theme-toggle { display:inline-flex; width:auto; min-width:0; margin-top:0; padding:0; border:1px solid var(--border-strong); border-radius:4px; background:var(--surface-raised); overflow:hidden; vertical-align:middle; }
+    .theme-choice { width:42px; min-height:36px; margin:0; padding:7px 10px; border:0; border-radius:0; background:transparent; color:var(--muted); font-family:ui-monospace,SFMono-Regular,Consolas,monospace; font-size:1rem; line-height:1; }
+    .theme-choice + .theme-choice { border-left:1px solid var(--border-strong); }
+    .theme-choice:hover:not(:disabled) { filter:none; background:var(--accent-soft); color:var(--accent); }
+    .theme-choice.active { background:var(--accent-soft); color:var(--accent); }
+    .theme-choice:focus-visible { position:relative; z-index:1; outline:2px solid var(--accent); outline-offset:-2px; }
+    .theme-icon { display:block; width:20px; height:20px; margin:auto; background:var(--accent); background-position:center; background-repeat:no-repeat; background-size:contain; font-size:0; -webkit-mask-position:center; mask-position:center; -webkit-mask-repeat:no-repeat; mask-repeat:no-repeat; -webkit-mask-size:contain; mask-size:contain; }
+    .theme-icon-sun { -webkit-mask-image:url("sun-icon.png"); mask-image:url("sun-icon.png"); }
+    .theme-icon-moon { -webkit-mask-image:url("moon-icon.png"); mask-image:url("moon-icon.png"); }
+    @supports not (mask-image:url("sun-icon.png")) { .theme-icon-sun::after { content:"*"; font-size:1rem; } .theme-icon-moon::after { content:")"; font-size:1rem; } }
     .theme-toggle + .badge { margin-left:8px; }
+    .sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
     .hint,.empty { color:var(--muted); font-size:.86rem; line-height:1.5; } .hint { margin:12px 0 0; } .hidden { display:none !important; }
     .progress-wrap { margin-top:16px; } .progress-bar { height:9px; background:var(--input); border:1px solid var(--border); overflow:hidden; }
     .progress-fill { width:0; height:100%; background:var(--accent); transition:width .15s linear; }
     .status { margin-top:10px; font-size:.86rem; } .status[data-state="error"] { color:var(--error-text); border-color:var(--error-border); } .status[data-state="working"] { color:var(--warning); }
     .result-shell { min-height:280px; display:flex; flex-direction:column; justify-content:center; } video { display:none; width:100%; max-height:520px; background:#000; }
-    .result-placeholder { text-align:center; color:var(--muted); padding:56px 20px; } .download { display:none; margin-top:14px; color:#b7ffcf; }
+    .result-placeholder { text-align:center; color:var(--muted); padding:56px 20px; } .download { display:none; margin-top:14px; color:#1a522c; }
     pre { display:none; max-height:360px; overflow:auto; margin:0; padding:14px; background:var(--pre-bg); border:1px solid var(--border); color:var(--text); white-space:pre-wrap; word-break:break-word; }
     .metadata { grid-column:1 / -1; } .metadata-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
     .metric { background:var(--surface-raised); border:1px solid var(--border); padding:11px; min-width:0; } .metric dt { color:var(--muted); font-size:.75rem; }
@@ -64,7 +74,7 @@
 </head>
 <body>
   <main class="container">
-    <header><div><h1>Monster API Studio</h1><p class="subtitle">Upload once, inspect the media, then choose a valid FFmpeg operation.</p></div><div><button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch to light theme">☀️ Light mode</button><span id="apiBadge" class="badge">Checking API</span></div></header>
+    <header><div><h1>Monster API Studio</h1><p class="subtitle">Upload once, inspect the media, then choose a valid FFmpeg operation.</p></div><div><div id="themeToggle" class="theme-toggle" role="group" aria-label="Colour theme"><button class="theme-choice" type="button" data-theme-choice="light" aria-label="Use light theme" title="Use light theme"><span class="theme-icon theme-icon-sun" aria-hidden="true"></span><span class="sr-only">Light theme</span></button><button class="theme-choice" type="button" data-theme-choice="dark" aria-label="Use dark theme" title="Use dark theme"><span class="theme-icon theme-icon-moon" aria-hidden="true"></span><span class="sr-only">Dark theme</span></button></div><span id="apiBadge" class="badge">Checking API</span></div></header>
     <div id="notice" class="notice hidden" role="alert"></div>
     <section class="layout">
       <section class="panel" aria-labelledby="controls-title">
@@ -93,7 +103,7 @@
       const apiUrlInput=$("apiUrl"), apiBadge=$("apiBadge"), dropzone=$("dropzone"), fileInput=$("fileInput"), dropTitle=$("dropTitle"), dropSub=$("dropSub");
       const operationArea=$("operationArea"), emptyHint=$("emptyHint"), operationSelect=$("operation"), resizePreset=$("resizePreset"), ladderPlan=$("ladderPlan"), runBtn=$("runBtn");
       const progressWrap=$("progressWrap"), progressFill=$("progressFill"), status=$("status"), notice=$("notice"), placeholder=$("placeholder"), resultVideo=$("resultVideo"), resultJson=$("resultJson"), downloadLink=$("downloadLink");
-      const metadataPanel=$("metadataPanel"), metadataGrid=$("metadataGrid"), trackList=$("trackList"), frameSummary=$("frameSummary"), themeToggle=$("themeToggle");
+      const metadataPanel=$("metadataPanel"), metadataGrid=$("metadataGrid"), trackList=$("trackList"), frameSummary=$("frameSummary"), themeChoices=[...document.querySelectorAll("[data-theme-choice]")];
       let selectedFile=null, metadata=null, currentObjectUrl=null;
       const THEME_STORAGE_KEY="monster-api-theme";
       const baseUrl=()=>apiUrlInput.value.trim().replace(/\/$/,"");
@@ -104,13 +114,15 @@
       function setTheme(theme,persist=true){
         const nextTheme=theme==="light"?"light":"dark";
         document.documentElement.dataset.theme=nextTheme;
-        themeToggle.textContent=nextTheme==="dark"?"☀️ Light mode":"🌙 Dark mode";
-        themeToggle.setAttribute("aria-label",nextTheme==="dark"?"Switch to light theme":"Switch to dark theme");
-        themeToggle.setAttribute("aria-pressed",String(nextTheme==="light"));
+        themeChoices.forEach(choice=>{
+          const active=choice.dataset.themeChoice===nextTheme;
+          choice.classList.toggle("active",active);
+          choice.setAttribute("aria-pressed",String(active));
+        });
         if(persist) { try { localStorage.setItem(THEME_STORAGE_KEY,nextTheme); } catch (_) {} }
       }
       setTheme(document.documentElement.dataset.theme||"dark",false);
-      themeToggle.addEventListener("click",()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));
+      themeChoices.forEach(choice=>choice.addEventListener("click",()=>setTheme(choice.dataset.themeChoice)));
       const systemTheme=window.matchMedia("(prefers-color-scheme: light)");
       systemTheme.addEventListener?.("change",event=>{let saved=null;try{saved=localStorage.getItem(THEME_STORAGE_KEY);}catch(_){}if(!saved)setTheme(event.matches?"light":"dark",false);});
       function showNotice(message){notice.textContent=message;notice.classList.remove("hidden");} function clearNotice(){notice.textContent="";notice.classList.add("hidden");}

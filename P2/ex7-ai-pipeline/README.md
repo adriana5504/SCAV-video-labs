@@ -19,10 +19,13 @@ Open <http://127.0.0.1:8003/>.
 
 - The first visit follows the operating-system `prefers-color-scheme` value.
 - Dark mode remains the safe fallback if the preference cannot be read.
-- The theme button switches between Dark and Light mode without reloading.
+- The compact rectangular theme control switches between Light and Dark using
+  the supplied `sun-icon.png` and `moon-icon.png`; a divider separates the two
+  choices.
 - The selected theme is stored as `monster-api-theme` in `localStorage`.
 - Reloading the page restores the selected theme.
-- Keyboard focus and readable contrast are retained in both themes.
+- The selected option uses the same accent colors as the other controls, and
+  keyboard focus and readable contrast are retained in both themes.
 
 ## Verification
 
@@ -32,3 +35,16 @@ node -e "const fs=require('fs'); const html=fs.readFileSync('P2/ex7-ai-pipeline/
 
 The API functionality remains inherited from Exercise 6. The final human
 decision is made on the GitHub pull request after Copilot's code review.
+
+The Codex review findings are recorded in
+[`CODEX_REVIEW.md`](CODEX_REVIEW.md). The light-theme contrast finding has been
+fixed; browser interaction evidence remains recommended before merging.
+
+My human decisions and manual corrections are recorded in
+[`HUMAN_REVIEW.md`](HUMAN_REVIEW.md). The download link uses `#1a522c`, and the
+theme control uses the supplied local icons with accessible text labels.
+
+The icon files are loaded locally, so the control works without an external
+icon library or network request. CSS masking applies the current theme accent
+to both icons, while the fallback text symbols remain available in browsers
+without CSS mask support.

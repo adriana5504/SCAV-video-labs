@@ -578,3 +578,53 @@ python -m http.server 8003 --directory P2/ex7-ai-pipeline
 The JavaScript/theme check passed. A browser interaction check should confirm
 that the toggle changes themes without reload and that a reload restores the
 saved choice. The Copilot review and final human decision are pending the PR.
+
+### Codex Pull Request review
+
+Review prompt used:
+
+```text
+@codex review this pull request (https://github.com/adriana5504/SCAV-video-labs/pull/4#issue-7194991236) against issue #3 (https://github.com/adriana5504/SCAV-video-labs/issues/3#issue-7194611431) and AGENTS.md.
+Focus on theme persistence, accessibility, responsive layout, regressions,
+and test coverage. Do not modify the code. Please generate in ex7-ai-pipeline a review file documenting all of this.
+```
+
+The resulting review is in
+[`P2/ex7-ai-pipeline/CODEX_REVIEW.md`](ex7-ai-pipeline/CODEX_REVIEW.md). It
+found one important issue: the light-theme download link uses a pale
+hard-coded colour instead of a theme variable. It also identified the absence
+of an automated browser interaction test as a minor coverage gap. No
+implementation code was modified during the review. The human merge decision
+remains pending.
+
+A later host rerun of `python -m pytest P2/tests -q` was blocked by Windows
+`PermissionError` failures while pytest created and cleaned temporary
+directories. The failures happened during local test setup/cleanup rather than
+as assertions against the reviewed theme code; the earlier recorded review run
+completed with 84 passing tests.
+
+### Human review and manual correction
+
+I accepted the contrast finding and manually changed the download-link colour
+from `#b7ffcf` to `#1a522c`. I also rejected the original pill-shaped theme
+button in favor of a compact rectangular two-choice control: ASCII `*` for the
+light/sun option and ASCII `)` for the dark/moon option, separated by a vertical
+line. Both choices are accessible buttons with `aria-pressed`, and the active
+choice uses the same `var(--accent)` and `var(--accent-soft)` colors as the
+other selected controls.
+
+The detailed reasoning is in
+[`P2/ex7-ai-pipeline/HUMAN_REVIEW.md`](ex7-ai-pipeline/HUMAN_REVIEW.md). The
+implementation changes are in
+[`P2/ex7-ai-pipeline/index.html`](ex7-ai-pipeline/index.html). Browser
+interaction automation remains a documented future improvement; the available
+syntax and API verification do not simulate clicks and reloads.
+
+### Follow-up icon refinement
+
+The student supplied `sun-icon.png` and `moon-icon.png` in
+`P2/ex7-ai-pipeline`. I replaced the temporary ASCII symbols in the theme
+control with these local assets. CSS masking applies the current theme accent
+to the icons, and the buttons retain accessible labels, titles, and
+`aria-pressed` states. The README and `HUMAN_REVIEW.md` document this manual
+refinement; no external icon library was added.
