@@ -1,14 +1,27 @@
 # MP4 Video Service (S2)
 
-S2 is a working copy of P1. The P1 directory remains unchanged; new S2
-exercises and their evidence are implemented here. Exercise 2 adds
-`POST /video/resize`, and Exercise 3 adds `POST /video/chroma`; both send an
-uploaded MP4 to the FFmpeg worker and return a processed MP4 while copying
-compatible audio.
+S2 is a FastAPI and FFmpeg lab for processing and inspecting MP4 video.
+It builds on P1's image services and adds video resizing, chroma subsampling,
+metadata and track inspection, audio packaging, macroblock and motion-vector
+overlays, YUV histograms, and GOP analysis.
 
-A containerized REST API built with **FastAPI** and **FFmpeg** that exposes the
-copied P1 image services plus S2 video resolution, chroma, metadata, and
-multi-track container processing.
+## Exercise evidence
+
+| Exercise | Evidence |
+|---|---|
+| 1. Agent context | [Repository context](../AGENTS.md) · [With/without context comparison](PROMPTS.md#s2-exercise-1---agent-context) |
+| 2. Resolution | [Endpoint result](ex2-resolution/endpoint_result.txt) · [Resized video metadata](ex2-resolution/ffprobe_resized.json) |
+| 3. Chroma subsampling | [Measured size comparison](ex3-chroma/size-comparison.txt) |
+| 4. Video info | [Complete example JSON](ex4-video-info/example-response.json) |
+| 5. BBB container | [Four-track FFprobe result](ex5-bbb-container/ffprobe-final.json) · [Selected metadata](ex5-bbb-container/relevant-data.json) |
+| 6. Track counter | [Endpoint response](ex6-track-counter/example-response.json) |
+| 7. Macroblocks and motion vectors | [Proof frame](ex7-macroblocks-motion/endpoint-frame.png) · [Commands and corrections](ex7-macroblocks-motion/verification.txt) |
+| 8. YUV histogram | [Histogram screenshot](ex8-yuv-histogram/screenshot.png) |
+| 9. GOP explorer | [Comparison JSON](ex9-gop-explorer/comparison.json) · [GOP endpoint and student paragraph](#11-gop-explorer--post-videogop) |
+| 10. Prompt battle | [Comparison table and verdict](ex10-comparison/comparison.md) |
+
+The [S2 prompt log](PROMPTS.md) contains the exercise prompts, commands, and
+verification records.
 
 ---
 
@@ -47,7 +60,7 @@ flowchart LR
     FFClient -->|"POST /resize, /video/resize, /video/chroma,<br/>/video/info, /video/package, /video/tracks,<br/>/video/macroblocks, /video/histogram, /video/gop, /chroma, /battle"| Worker
     Worker -->|"Read input / Write output"| Volume
     Worker --> Bin
-    Main -->|"JSON / image/png"| Client
+    Main -->|"JSON / image/png / video/mp4"| Client
 ```
 
 ---
@@ -76,6 +89,7 @@ S2/
 ├── ex7-macroblocks-motion/   # Exercise 7 video and visual verification
 ├── ex8-yuv-histogram/        # Exercise 8 histogram screenshot
 ├── ex9-gop-explorer/         # Exercise 9 comparison and per-frame JSON
+├── ex10-comparison/          # Prompt battle, verdict, and original run notes
 ├── Dockerfile               # FastAPI container
 ├── docker-compose.yml       # Multi-container orchestration
 └── requirements.txt         # Python dependencies
@@ -87,6 +101,13 @@ S2/
 
 * [Docker](https://docs.docker.com/get-docker/) and **Docker Compose** installed and running (e.g., Docker Desktop).
 * `curl` (or any HTTP client / browser to access Swagger UI at `http://localhost:8000/docs`).
+* Put the supplied BBB clip at `S2/video/BigBuckBunny.mp4` before running the
+  video examples. Create `S2/video/` if needed. Git ignores the source and
+  generated MP4s. The repository includes the saved screenshots, comparison
+  data, and verification notes. You can use another local MP4 by changing the upload
+  path, but its results will differ from the saved BBB evidence.
+* Install FFmpeg and FFprobe on the host if you want to run the inspection
+  and evidence-generation commands locally. The API uses the Compose worker.
 
 ---
 
@@ -100,14 +121,14 @@ S2/
 
 2. **Build and start both containers (`api` and `ffmpeg`):**
    ```bash
-   docker compose up --build
+   docker compose up --build -d --wait
    ```
    * The FastAPI documentation (Swagger UI) will be available at: **`http://localhost:8000/docs`**
    * The internal FFmpeg worker listens on port `8001` inside the Docker network.
 
 3. **Run the automated test suite with coverage inside Docker:**
    ```bash
-   docker compose run --rm api pytest --cov=S2/app --cov=S2/services --cov-report=term-missing
+   docker compose run --rm --no-deps api pytest S2/tests -q --cov=S2/app --cov=S2/services --cov-report=term-missing --cov-fail-under=70
    ```
 
 4. **Stop the containers:**
@@ -119,7 +140,9 @@ S2/
 
 ## API Endpoints & `curl` Examples
 
-Replace `sample.jpg` with the path to any local `.jpg` or `.png` image.
+Run the examples from `S2/`. On Windows PowerShell, use `curl.exe` and
+either put the command on one line or use PowerShell backticks for
+continuation. Replace `sample.jpg` with a local JPEG or PNG path.
 
 ### 1. Health Check — `GET /health`
 Checks that the API service is up and running.
@@ -234,7 +257,7 @@ Example response:
     "fps": 24.0
   },
   "audio": {"codec_name": "aac"},
-  "frames": {"pict_type": ["I", "B", "B", "B", "P"]}
+  "frames": {"pict_type": ["I", "B", "B", "B", "B", "P"]}
 }
 ```
 
@@ -269,12 +292,12 @@ Exercise 4 fields, adapted to list all three audio tracks, are extracted in
 
 ### 8. Track Counter — `POST /video/tracks`
 Reads an MP4 with `ffprobe`, counts its streams, and reports each stream's
-index, media type, and codec. The Exercise 5 four-track MP4 is a useful test:
-one H.264 video stream plus AAC, MP3, and AC3 audio streams.
+index, media type, and codec. Run the preceding BBB Container example
+first to generate `BigBuckBunny_4tracks.mp4` in the current directory.
 
 ```bash
 curl -X POST "http://localhost:8000/video/tracks" \
-  -F "file=@ex5-bbb-container/BigBuckBunny_4tracks.mp4"
+  -F "file=@BigBuckBunny_4tracks.mp4"
 ```
 
 Example response:
@@ -313,6 +336,11 @@ The [verified endpoint frame](ex7-macroblocks-motion/endpoint-frame.png) shows
 the macroblock outlines across the image and motion arrows around the rabbit
 and tree. The [verification notes](ex7-macroblocks-motion/verification.txt)
 record the first command and the separate fix for the missing block boundaries.
+
+Exercise 10 compares the original Codex implementation with Copilot's two
+verification runs. The report includes first commands, corrections, code and
+test measurements, and the verdict. The proof frames use zero-based frame 30
+(1.25 seconds at 24 fps). [Exercise 10 comparison](ex10-comparison/comparison.md)
 
 ---
 

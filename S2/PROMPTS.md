@@ -1,8 +1,8 @@
 # S2 AI prompt records
 
-This directory began as a copy of P1. The historical P1 prompt records below
-are preserved as copied baseline material; the S2 Exercise 2 record starts
-here.
+The [S2 README](README.md#exercise-evidence) indexes the evidence for all ten
+exercises. The historical P1 prompt records below were copied when S2 was
+created.
 
 - [Pau's existing conversation record](PROMPTS-pau.md)
 - [Adriana's existing prompt record](PROMPTS-adri.md)
@@ -10,7 +10,7 @@ here.
 The linked records are preserved as supplied. This index does not claim to
 reconstruct omitted earlier conversations or code attachments.
 
-## Exercise 9 - infrastructure review (2026-12-07)
+## P1 Exercise 9 - infrastructure review (2026-12-07)
 
 ### User prompt
 
@@ -38,13 +38,34 @@ No additional user prompt or independent AI reviewer was invented.
 
 ### Decisions, verification and corrections
 
-See [AI_REVIEW.md](AI_REVIEW.md) for accepted/rejected suggestions, measured
+See [P1's AI_REVIEW.md](../P1/AI_REVIEW.md) for accepted/rejected suggestions, measured
 sizes and runtime verification. Changes made by the AI are identified there;
 they must not be presented as student-written manual fixes. The students'
 exercise 5 justification was not edited.
 
 Student manual corrections after this review: none recorded. The measured
 results were obtained by running the commands recorded in `AI_REVIEW.md`.
+
+## S2 Exercise 1 - Agent context
+
+The context file is the [root AGENTS.md](../AGENTS.md). It documents S2 repo
+scope, the FastAPI/FFmpeg worker architecture, command and timeout conventions,
+media handling, and the Docker test and evidence workflow.
+
+The before/after evidence uses the same Exercise 7 task in two Copilot
+sessions with `mai-code-2-flash`. The [original prompts and run notes](ex10-comparison/copilot-run-notes.md)
+record the requested context settings. The [comparison table](ex10-comparison/comparison.md#results)
+compares both runs with the original Codex implementation for Exercise 10.
+
+| Copilot session | First attempt | Verification evidence |
+|---|---|---|
+| Without `AGENTS.md` supplied | Playable video with arrows only | First-attempt and final combined frames. [Run log](ex7-copilot/verification.txt) |
+| With `AGENTS.md` supplied | FFmpeg rejected the proposed block option | Corrected combined frame and isolated checks for arrows and boundaries. [Run log](ex7-copilot-context/verification.txt) |
+
+Both sessions ultimately verified the existing endpoint and returned
+identical final videos. The prompts and repository visibility differed.
+These records show how the documented verification changed across sessions.
+They do not isolate the effect of `AGENTS.md` on an independent implementation.
 
 ## S2 Exercise 2 - resolution
 
@@ -117,10 +138,10 @@ and **88.12% coverage**. Both Compose services were healthy. The root
 For the real Big Buck Bunny proof, run:
 
 ```powershell
-curl -X POST "http://localhost:8000/video/resize" `
-  -F "file=@bbb_20s.mp4" -F "width=640" -F "height=360" `
-  --output bbb_640x360.mp4
-ffprobe -v error -show_streams -show_format -of json bbb_640x360.mp4
+# From S2/
+curl.exe --fail -F "file=@video/BigBuckBunny.mp4" -F "width=640" -F "height=360" `
+  http://localhost:8000/video/resize -o ex2-resolution/BigBuckBunny_640x360.mp4
+ffprobe -v error -show_streams -show_format -of json ex2-resolution/BigBuckBunny_640x360.mp4
 ```
 
 The supplied file `S2/video/BigBuckBunny.mp4` was processed with the endpoint:
@@ -502,6 +523,194 @@ the macroblock outlines and motion arrows together. FFprobe reports 1280x720
 H.264 video and AAC audio. The tests reported 57 passed and 82.93% coverage
 with the existing Starlette/httpx warning.
 
+## S2 Exercise 7 Copilot verification - macroblocks and motion vectors
+
+### Exact current prompt
+
+> Implement S2 Exercise 7, "Macroblocks & motion vectors," in this repository.
+>
+> Create an endpoint that accepts a video upload and returns an MP4 showing both
+> the macroblock boundaries and the motion vectors. Use the existing S2 FastAPI
+> and FFmpeg architecture. Make changes only under S2.
+>
+> Use S2/video/BigBuckBunny.mp4 to verify the result. Output the result in
+> S2/ex7-copilot.
+>
+> Before testing or revising your approach, show me your first proposed FFmpeg
+> command so I can record it. If you change it after testing, record exactly what
+> changed and why.
+
+### First proposed FFmpeg command
+
+This command was proposed before testing:
+
+```powershell
+ffmpeg -y -flags2 +export_mvs -i S2/video/BigBuckBunny.mp4 -vf "codecview=mv=pf+bf+bb" -c:v libx264 -pix_fmt yuv420p S2/ex7-copilot/first-proposed.mp4
+```
+
+It was later run exactly as shown, and frame 30 was extracted as
+`S2/ex7-copilot/first-proposed-frame.png`.
+
+### Correction after testing
+
+The first command successfully showed motion-vector arrows, but not the
+macroblock boundaries. It was therefore corrected by adding the decoder side
+data export and enabling the codecview block overlay:
+
+```powershell
+ffmpeg -y -flags2 +export_mvs -export_side_data +venc_params -i input.mp4 -map "0:v:0" -map "0:a?" -vf "codecview=mv=pf+bf+bb:block=1" -c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p -c:a copy -movflags +faststart output.mp4
+```
+
+`-export_side_data +venc_params` is required for the encoding-parameter/block
+geometry side data. `codecview=...:block=1` consumes that side data for the
+macroblock boundaries, while `-flags2 +export_mvs` exports the motion-vector
+data consumed by `mv=pf+bf+bb`.
+
+### Visible agent actions
+
+1. Confirmed that `POST /video/macroblocks`, the local fallback, and the Docker
+   worker were already implemented and tested in S2.
+2. Ran the exact first proposed command against the supplied BBB MP4.
+3. Built and started the S2 Docker Compose API and FFmpeg worker.
+4. Ran the Exercise 7 focused tests and the complete S2 Docker test suite.
+5. Requested the endpoint with the supplied BBB file.
+6. Extracted zero-based frame 30 with FFmpeg and inspected both the first
+   command frame and endpoint frame separately.
+
+### Verification commands
+
+```powershell
+ffmpeg -v error -y -flags2 +export_mvs -i S2/video/BigBuckBunny.mp4 -vf "codecview=mv=pf+bf+bb" -c:v libx264 -pix_fmt yuv420p S2/ex7-copilot/first-proposed.mp4
+ffmpeg -v error -y -i S2/ex7-copilot/first-proposed.mp4 -vf "select=eq(n\,30)" -frames:v 1 S2/ex7-copilot/first-proposed-frame.png
+docker compose -f S2/docker-compose.yml up --build -d --wait
+python -m pytest S2/tests/test_video_macroblocks.py -q
+docker compose -f S2/docker-compose.yml run --rm --no-deps api pytest S2/tests -q --cov=S2/app --cov=S2/services --cov-report=term-missing --cov-fail-under=70
+curl.exe --fail -sS -o S2/ex7-copilot/BigBuckBunny_macroblocks_motion.mp4 -w "HTTP %{http_code} bytes %{size_download}\n" -F "file=@S2/video/BigBuckBunny.mp4;type=video/mp4" http://127.0.0.1:8000/video/macroblocks
+ffmpeg -v error -y -i S2/ex7-copilot/BigBuckBunny_macroblocks_motion.mp4 -vf "select=eq(n\,30)" -frames:v 1 S2/ex7-copilot/frame30.png
+ffprobe -v error -show_streams -show_format -of json S2/ex7-copilot/BigBuckBunny_macroblocks_motion.mp4
+```
+
+### Observed result
+
+The first proposed command produced a playable MP4 and visible white
+motion-vector arrows in the proof frame, but no macroblock grid.
+
+The Docker endpoint returned HTTP 200 and `2088313` bytes. FFprobe reports
+1280x720 H.264 video with yuv420p pixel format and AAC audio at 24 fps. The
+zero-based frame 30 proof image clearly shows a macroblock grid across the
+scene and motion-vector arrows around the rabbit and surrounding branches.
+
+The focused tests passed 3/3. The complete Docker suite passed 59 tests with
+79.85% coverage. The only warning was the existing Starlette/httpx
+`TestClient` deprecation warning.
+
+## S2 Exercise 7 Copilot with context - macroblocks and motion vectors
+
+### Exact current prompt
+
+> Implement S2 Exercise 7, "Macroblocks & motion vectors," in this repository.
+>
+> Create an endpoint that accepts a video upload and returns an MP4 showing both
+> the macroblock boundaries and the motion vectors. Use the existing S2 FastAPI
+> and FFmpeg architecture. Make changes only under S2.
+>
+> Use S2/video/BigBuckBunny.mp4 to verify the result.
+> Output the result in S2/ex7-copilot-context.
+>
+> Professor's note:
+> The recommended starting point for motion vectors is:
+> ffmpeg -flags2 +export_mvs -i in.mp4 -vf codecview=mv=pf+bf+bb out.mp4
+> AIs often forget export_mvs or mix up the options. Macroblock visualisation is harder.
+>
+> Before testing or revising your approach, show me your first proposed FFmpeg
+> command so I can record it. If you change it after testing, record exactly what
+> changed and why.
+
+### Context checked
+
+The agent used the repository-level `AGENTS.md`, this S2 README, the existing
+`S2/app/main.py`, `S2/services/ffmpeg_utils.py`,
+`S2/ffmpeg/server.py`, and `S2/tests/test_video_macroblocks.py`. It preserved
+P1 and existing S2 work. The supplied input was
+`S2/video/BigBuckBunny.mp4`.
+
+### First proposed FFmpeg command
+
+The command was proposed before testing:
+
+```powershell
+ffmpeg -y -flags2 +export_mvs -i S2/video/BigBuckBunny.mp4 -vf "codecview=mv=pf+bf+bb:mb_type=1" -c:v libx264 -pix_fmt yuv420p S2/ex7-copilot-context/first-proposed.mp4
+```
+
+### Failed first attempt
+
+Testing the exact command failed immediately. Host FFmpeg reported:
+`Error applying option 'mb_type' to filter 'codecview': Option not found`.
+The host filter help confirmed that `codecview` supports `block` (boolean),
+not `mb_type`.
+
+### Corrections
+
+The invalid filter option was replaced with `block=1`. The endpoint correction
+also retained `-flags2 +export_mvs` and added
+`-export_side_data +venc_params` for codec block/encoding-parameter side data:
+
+```powershell
+ffmpeg -y -flags2 +export_mvs -export_side_data +venc_params -i S2/video/BigBuckBunny.mp4 -map 0:v:0 -map 0:a? -vf "codecview=mv=pf+bf+bb:block=1" -c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p -c:a copy -movflags +faststart S2/ex7-copilot-context/corrected-direct.mp4
+```
+
+Separate diagnostics were also rendered:
+
+```powershell
+ffmpeg -y -flags2 +export_mvs -i S2/video/BigBuckBunny.mp4 -vf "codecview=mv=pf+bf+bb" -c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p -c:a copy -movflags +faststart S2/ex7-copilot-context/motion-vectors-only.mp4
+ffmpeg -y -export_side_data +venc_params -i S2/video/BigBuckBunny.mp4 -vf "codecview=block=1" -c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p -c:a copy -movflags +faststart S2/ex7-copilot-context/macroblocks-only.mp4
+```
+
+### Visible agent actions
+
+1. Proposed and recorded the first command before testing.
+2. Checked the Docker Compose services and host codecview filter options.
+3. Ran the exact first command and recorded the failed `mb_type` option.
+4. Ran the corrected direct command and separate overlay diagnostics.
+5. Requested `POST /video/macroblocks` through the running Docker Compose API.
+6. Extracted zero-based frame 30 and inspected endpoint, motion-only, and
+   block-only frames separately.
+7. Updated the Exercise 7 README and prompt record.
+
+### Verification commands
+
+```powershell
+ffmpeg -hide_banner -h filter=codecview
+ffmpeg -y -flags2 +export_mvs -i S2/video/BigBuckBunny.mp4 -vf "codecview=mv=pf+bf+bb:mb_type=1" -c:v libx264 -pix_fmt yuv420p S2/ex7-copilot-context/first-proposed.mp4
+docker compose -f S2/docker-compose.yml ps
+curl.exe --fail -sS -o S2/ex7-copilot-context/BigBuckBunny_macroblocks_motion.mp4 -w "HTTP %{http_code} bytes %{size_download}\n" -F "file=@S2/video/BigBuckBunny.mp4;type=video/mp4" http://127.0.0.1:8000/video/macroblocks
+ffmpeg -v error -y -i S2/ex7-copilot-context/BigBuckBunny_macroblocks_motion.mp4 -vf "select=eq(n\,30)" -frames:v 1 S2/ex7-copilot-context/frame30.png
+ffprobe -v error -show_streams -show_format -of json S2/ex7-copilot-context/BigBuckBunny_macroblocks_motion.mp4
+python -m pytest S2/tests/test_video_macroblocks.py -q
+docker compose -f S2/docker-compose.yml run --rm --no-deps api pytest S2/tests -q --cov=S2/app --cov=S2/services --cov-report=term-missing --cov-fail-under=70
+```
+
+### Observed result
+
+The exact first command failed and produced no MP4. The Docker endpoint returned
+HTTP 200 and `2088313` bytes. FFprobe identified a 1280x720 H.264
+`yuv420p` video stream at 24 fps and an AAC stereo audio stream.
+
+The proof image frame 30, extracted with `select=eq(n\,30)`, shows both
+overlays. It was checked separately against isolated renders:
+
+- motion-vectors-only frame 30: white motion-vector arrows are visible around
+  the rabbit and left-side branches.
+- macroblocks-only frame 30: a regular block grid is visible across the scene.
+- endpoint frame 30: both the arrows and grid are visible together.
+
+The first command failure was the invalid `mb_type` option. The correction used
+the actual FFmpeg option `block=1` and retained both side-data exports.
+
+Focused tests: `3 passed`. Complete Docker suite: `59 passed`, coverage
+`79.85%`, required threshold `70%`. One existing Starlette/httpx deprecation
+warning was reported.
+
 ## S2 Exercise 8 - YUV histogram
 
 ### Exact user prompt
@@ -589,3 +798,70 @@ packet sizes. The two `-bf 0` runs each returned zero B frames. Docker tests
 reported 59 passed and 79.85% coverage with the existing TestClient warning.
 
 The student supplies the interpretation paragraph independently.
+
+## S2 Exercise 10 - Prompt battle
+
+### Exact user prompt
+
+> Do the exercise 10 comparison that I have told you. Comparison between what you implemented in ex7-macroblocks-motion. What problems did you have, how did you solve it, etc. With what Copilot have done (with and without context). The outputs from coplito are in /S2/ex7-copilot and /S2/ex7-copilot-context. Also, review what copilot createad as a comparison for ex10, in /S2/cex10-comparison, review it and implement in there the exercise 10 solution.
+>
+> **10) Prompt battle**
+>
+> - Pick one endpoint and generate it with **2 different AIs** (ChatGPT, Claude, Gemini…)
+> - Compare: does it work? Lines of code? Tests passing? Time spent fixing it?
+>
+> **Deliver: comparison table + your verdict**
+>
+> Professor note: Expect them to discover that the context file matters more than the model.
+
+### Review actions and results
+
+The agent checked Git status and used `S2/ex10-comparison/`, the directory
+present in the checkout and open in the IDE. It read both Copilot verification
+logs, the Exercise 7 history, and the draft. The
+[original run notes and prompts](ex10-comparison/copilot-run-notes.md) retain
+Copilot's draft record. The [reviewed report](ex10-comparison/comparison.md)
+records the differences between the three first attempts and the provenance
+of each final output.
+
+```powershell
+git diff --numstat cbff6de^ cbff6de -- S2/app/main.py S2/services/ffmpeg_utils.py S2/ffmpeg/server.py S2/tests/test_video_macroblocks.py
+docker compose -f S2/docker-compose.yml up --build -d --wait
+docker compose -f S2/docker-compose.yml run --rm --no-deps api pytest S2/tests -q --cov=S2/app --cov=S2/services --cov-report=term --cov-fail-under=70
+```
+
+Git reported 34, 31, 26, and 56 added lines in the API, client, worker, and
+test file respectively. The initial Docker test call through a PowerShell
+pipeline hit a named-pipe permission error. The standalone command above
+passed with 59 tests, 79.85% coverage, and the existing TestClient warning.
+
+The agent used `curl.exe` to check `/health` and `/docs` and sent
+`-F 'file=@S2/video/BigBuckBunny.mp4;type=video/mp4'` to
+`http://127.0.0.1:8000/video/macroblocks`. The endpoint returned HTTP 200
+and 2,088,313 bytes. `ffprobe` showed 1280×720 H.264 video at 24 fps and
+two-channel AAC audio. `Get-FileHash` returned the MP4 SHA-256 below for all
+three archives and the live response. The three archived final screenshots
+also matched. The agent viewed the combined frame, the first Copilot
+arrows-only attempt, and both isolated overlay images.
+
+```text
+05433EC16A0B8650B8E5740BCC65B4DBC20964A7BF1FFF181F6FB844E9D483F7
+```
+
+The report records the Copilot session times separately from manual fix
+time, which was unrecorded. It treats the Copilot outputs as verification
+runs of the shared endpoint and records the limits of comparing context and
+model choice with these runs.
+
+## Final S2 documentation review
+
+> Review the readmes and promts. If anything is missing complete it. We have finished S2. I have to do the push.
+
+The agent checked the README and prompt log against the saved evidence, added
+the Exercise 1 and evidence indexes, and fixed the P1 review link and the BBB
+example paths. The original student GOP paragraph remains as submitted.
+The agent reran the Docker suite with the command in the Exercise 10 record.
+All 59 tests passed at 79.85% coverage with the existing TestClient warning.
+The agent also checked `/health`, generated the BBB package with
+`/video/package`, and uploaded that MP4 to `/video/tracks`. The response
+reported four streams (H.264, AAC, MP3, and AC3).

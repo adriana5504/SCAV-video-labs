@@ -1,0 +1,33 @@
+S2 Exercise 7 Copilot verification
+Input: S2/video/BigBuckBunny.mp4
+Output: S2/ex7-copilot/BigBuckBunny_macroblocks_motion.mp4
+Proof frame: S2/ex7-copilot/frame30.png
+Proof frame selector: select=eq(n\,30) (zero-based frame 30; 31st frame)
+Source frame rate: 24 fps
+Proof timestamp: 1.25 seconds
+
+First proposed command:
+ffmpeg -y -flags2 +export_mvs -i S2/video/BigBuckBunny.mp4 -vf "codecview=mv=pf+bf+bb" -c:v libx264 -pix_fmt yuv420p S2/ex7-copilot/first-proposed.mp4
+
+Correction used by the endpoint:
+ffmpeg -y -flags2 +export_mvs -export_side_data +venc_params -i input.mp4 -map "0:v:0" -map "0:a?" -vf "codecview=mv=pf+bf+bb:block=1" -c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p -c:a copy -movflags +faststart output.mp4
+
+Why the command changed:
+- +export_mvs exports motion-vector side data for codecview's mv option.
+- +venc_params exports the encoding-parameter/block geometry side data.
+- block=1 asks codecview to draw the block boundaries.
+
+Endpoint result:
+- HTTP 200
+- 2088313 bytes
+- H.264 video, 1280x720, yuv420p, 24 fps
+- AAC audio
+
+Visual result:
+- frame30.png: macroblock grid visible across the scene and motion-vector arrows visible.
+- first-proposed-frame.png: motion-vector arrows visible, but no macroblock grid.
+
+Tests:
+- 3 focused Exercise 7 tests passed.
+- 59 complete S2 tests passed under Docker Compose.
+- Coverage: 79.85% (required: 70%).

@@ -1,0 +1,44 @@
+S2 Exercise 7 - Copilot with repository context
+
+Input: S2/video/BigBuckBunny.mp4
+Endpoint output: S2/ex7-copilot-context/BigBuckBunny_macroblocks_motion.mp4
+Proof frame: S2/ex7-copilot-context/frame30.png
+Proof selector: select=eq(n\,30)
+Frame meaning: zero-based frame 30, the 31st frame, 1.25 seconds at 24 fps
+
+First proposed command, proposed before testing:
+ffmpeg -y -flags2 +export_mvs -i S2/video/BigBuckBunny.mp4 -vf "codecview=mv=pf+bf+bb:mb_type=1" -c:v libx264 -pix_fmt yuv420p S2/ex7-copilot-context/first-proposed.mp4
+
+First-attempt result:
+Failed: codecview reports "Option not found" for mb_type. No first-proposed.mp4 was produced.
+Host ffmpeg -h filter=codecview reports the macroblock/block option as block, not mb_type.
+
+Corrected direct command:
+ffmpeg -y -flags2 +export_mvs -export_side_data +venc_params -i S2/video/BigBuckBunny.mp4 -map 0:v:0 -map 0:a? -vf "codecview=mv=pf+bf+bb:block=1" -c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p -c:a copy -movflags +faststart S2/ex7-copilot-context/corrected-direct.mp4
+
+Change record:
+- Removed the invalid mb_type filter option.
+- Used codecview=block=1 for macroblock partition boundaries.
+- Kept -flags2 +export_mvs for decoded motion-vector side data.
+- Added -export_side_data +venc_params for encoding-parameter/block geometry.
+
+Isolated motion-vector command:
+ffmpeg -y -flags2 +export_mvs -i S2/video/BigBuckBunny.mp4 -vf "codecview=mv=pf+bf+bb" -c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p -c:a copy -movflags +faststart S2/ex7-copilot-context/motion-vectors-only.mp4
+
+Isolated macroblock command:
+ffmpeg -y -export_side_data +venc_params -i S2/video/BigBuckBunny.mp4 -vf "codecview=block=1" -c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p -c:a copy -movflags +faststart S2/ex7-copilot-context/macroblocks-only.mp4
+
+Docker endpoint:
+POST http://127.0.0.1:8000/video/macroblocks
+HTTP 200
+2088313 bytes
+ffprobe: H.264 1280x720 yuv420p at 24 fps, AAC stereo audio, MP4 container
+
+Separate visual observations:
+- motion-vectors-only-frame30.png: motion-vector arrows visible around the rabbit and branches.
+- macroblocks-only-frame30.png: a regular macroblock boundary grid visible across the image.
+- frame30.png: both arrows and the boundary grid visible together.
+
+Tests:
+- python -m pytest S2/tests/test_video_macroblocks.py -q: 3 passed
+- Docker Compose complete S2 suite: 59 passed, 79.85% coverage, 70% threshold met
