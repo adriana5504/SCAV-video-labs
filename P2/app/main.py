@@ -291,15 +291,67 @@ async def resize_endpoint(
 
 
 # S2 Exercise 2: video resolution change via the FFmpeg worker.
+def _even_dimension(value: float) -> int:
+    """Round a scaled dimension to an even value for yuv420-compatible output."""
+    return max(2, int(round(value / 2.0) * 2))
+
+
+RESOLUTION_PROFILES = (
+    {"name": "2160p", "short_side": 2160, "bitrate": "12000k"},
+    {"name": "1440p", "short_side": 1440, "bitrate": "6000k"},
+    {"name": "1080p", "short_side": 1080, "bitrate": "4500k"},
+    {"name": "720p", "short_side": 720, "bitrate": "2500k"},
+    {"name": "480p", "short_side": 480, "bitrate": "1000k"},
+    {"name": "360p", "short_side": 360, "bitrate": "600k"},
+)
+
+
+def resolution_options_for_source(width: int, height: int):
+    """Return non-upscaled, aspect-preserving profiles for a source video."""
+    if width <= 0 or height <= 0:
+        return []
+    portrait = height > width
+    source_short_side = min(width, height)
+    source_short_side -= source_short_side % 2
+    aspect = width / height
+    options = []
+    for profile in RESOLUTION_PROFILES:
+        short_side = profile["short_side"]
+        if short_side > source_short_side:
+            continue
+        if portrait:
+            target_width = short_side
+            target_height = _even_dimension(short_side / aspect)
+        else:
+            target_height = short_side
+            target_width = _even_dimension(short_side * aspect)
+        options.append({
+            "name": profile["name"],
+            "width": target_width,
+            "height": target_height,
+            "bitrate": profile["bitrate"],
+        })
+    return options
+
+
+def validate_video_resize_dimensions(width: int, height: int, source_width: int, source_height: int):
+    if width <= 0 or height <= 0 or width % 2 or height % 2:
+        raise HTTPException(status_code=400, detail="Video dimensions must be positive even numbers")
+    if width * height > MAX_IMAGE_PIXELS:
+        raise HTTPException(status_code=400, detail="Requested video resolution is too large")
+    if width > source_width or height > source_height:
+        raise HTTPException(
+            status_code=400,
+            detail="Upscaling is not enabled; choose a resolution no larger than the source",
+        )
+
+
 @app.post("/video/resize")
 async def video_resize_endpoint(
     file: UploadFile = File(...),
     width: int = Form(..., gt=0),
     height: int = Form(..., gt=0),
 ):
-    if width * height > MAX_IMAGE_PIXELS:
-        raise HTTPException(status_code=400, detail="Requested video resolution is too large")
-
     shared_dir = Path("/data") if Path("/data").is_dir() else None
     with tempfile.TemporaryDirectory(dir=shared_dir) as temp_dir:
         input_path = Path(temp_dir) / "input.mp4"
@@ -308,6 +360,11 @@ async def video_resize_endpoint(
 
         ffmpeg = FFmpegUtils()
         try:
+            metadata = await run_processing(ffmpeg.probe_video_info, input_path)
+            source_video = metadata.get("video", {})
+            source_width = int(source_video.get("width") or 0)
+            source_height = int(source_video.get("height") or 0)
+            validate_video_resize_dimensions(width, height, source_width, source_height)
             await run_processing(
                 ffmpeg.resize_video,
                 input_path,
@@ -315,9 +372,11 @@ async def video_resize_endpoint(
                 height,
                 output_path,
             )
-        except subprocess.TimeoutExpired as error:
+        except HTTPException:
+            raise
+        except (subprocess.TimeoutExpired, httpx.TimeoutException) as error:
             raise HTTPException(status_code=504, detail="FFmpeg video resizing timed out") from error
-        except (subprocess.CalledProcessError, FileNotFoundError, httpx.HTTPError) as error:
+        except (subprocess.CalledProcessError, FileNotFoundError, httpx.HTTPError, ValueError, KeyError, json.JSONDecodeError) as error:
             raise HTTPException(status_code=500, detail=f"FFmpeg video resizing failed: {error}") from error
 
         if not output_path.is_file():
@@ -332,20 +391,24 @@ async def video_resize_endpoint(
         headers={"Content-Disposition": 'attachment; filename="resized.mp4"'},
     )
 
-# P2 exercise 4: Encoding ladder renditions (16:9, H.264).
+# P2 exercise 4/6: Encoding ladder renditions (source-aware, H.264).
 ENCODING_LADDER = (
-    {"name": "1080p", "width": 1920, "height": 1080, "bitrate": "5000k"},
+    {"name": "2160p", "width": 3840, "height": 2160, "bitrate": "12000k"},
+    {"name": "1440p", "width": 2560, "height": 1440, "bitrate": "6000k"},
+    {"name": "1080p", "width": 1920, "height": 1080, "bitrate": "4500k"},
     {"name": "720p", "width": 1280, "height": 720, "bitrate": "2500k"},
     {"name": "480p", "width": 854, "height": 480, "bitrate": "1000k"},
     {"name": "360p", "width": 640, "height": 360, "bitrate": "600k"},
 )
 
 
-def build_encoding_ladder_zip(input_path: Path, temp_dir: Path, zip_path: Path):
+def build_encoding_ladder_zip(input_path: Path, temp_dir: Path, zip_path: Path, rungs=None):
     """Generate each ladder rendition by reusing FFmpegUtils.resize_video."""
+    rungs = tuple(rungs or ENCODING_LADDER)
     ffmpeg = FFmpegUtils()
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as archive:
-        for rung in ENCODING_LADDER:
+        manifest = {"renditions": list(rungs)}
+        for rung in rungs:
             output_path = temp_dir / f"bbb_{rung['name']}.mp4"
             ffmpeg.resize_video(
                 input_path,
@@ -357,11 +420,12 @@ def build_encoding_ladder_zip(input_path: Path, temp_dir: Path, zip_path: Path):
             if not output_path.is_file() or output_path.stat().st_size == 0:
                 raise RuntimeError(f"FFmpeg did not produce {rung['name']} rendition")
             archive.write(output_path, arcname=output_path.name)
+        archive.writestr("ladder.json", json.dumps(manifest, indent=2))
 
 
 @app.post("/video/ladder", response_class=FileResponse)
 async def video_ladder_endpoint(file: UploadFile = File(...)):
-    """Generate a 1080p-to-360p encoding ladder and return all renditions as a ZIP."""
+    """Generate all non-upscaled ladder renditions and return them as a ZIP."""
     shared_dir = Path("/data") if Path("/data").is_dir() else None
     job = tempfile.TemporaryDirectory(dir=shared_dir)
     input_path = Path(job.name) / "input.mp4"
@@ -369,10 +433,20 @@ async def video_ladder_endpoint(file: UploadFile = File(...)):
 
     try:
         await save_upload_file(file, input_path, MAX_VIDEO_UPLOAD_BYTES)
+        ffmpeg = FFmpegUtils()
         try:
+            metadata = await run_processing(ffmpeg.probe_video_info, input_path)
+            source_video = metadata.get("video", {})
+            source_width = int(source_video.get("width") or 0)
+            source_height = int(source_video.get("height") or 0)
+            rungs = resolution_options_for_source(source_width, source_height)
+            if not rungs:
+                raise HTTPException(status_code=400, detail="Could not derive a supported ladder from the source resolution")
             await run_processing(
-                build_encoding_ladder_zip, input_path, Path(job.name), zip_path
+                build_encoding_ladder_zip, input_path, Path(job.name), zip_path, rungs
             )
+        except HTTPException:
+            raise
         except (subprocess.TimeoutExpired, httpx.TimeoutException) as error:
             raise HTTPException(
                 status_code=504, detail="Encoding ladder generation timed out"
@@ -382,6 +456,9 @@ async def video_ladder_endpoint(file: UploadFile = File(...)):
             FileNotFoundError,
             httpx.HTTPError,
             RuntimeError,
+            ValueError,
+            KeyError,
+            json.JSONDecodeError,
         ) as error:
             raise HTTPException(
                 status_code=500, detail=f"Encoding ladder generation failed: {error}"
@@ -457,6 +534,10 @@ async def video_info_endpoint(file: UploadFile = File(...)):
         except (subprocess.CalledProcessError, FileNotFoundError, httpx.HTTPError, json.JSONDecodeError) as error:
             raise HTTPException(status_code=400, detail=f"Could not inspect video: {error}") from error
 
+    video = result.get("video", {})
+    width = int(video.get("width") or 0)
+    height = int(video.get("height") or 0)
+    result["available_resolutions"] = resolution_options_for_source(width, height)
     return result
 
 

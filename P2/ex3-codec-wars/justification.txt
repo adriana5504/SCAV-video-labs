@@ -1,0 +1,13 @@
+All codecs used the same 1000k target bitrate, and the file sizes are very similar across them:
+all four files are approximately 0.844-0.854 MiB.
+
+Looking at the image and results, AV1 achieves the best visual quality with a VMAF score of 95.39,
+but it is by far the slowest, taking 28.66s to encode a 7-second clip. However, H.265 is the most 
+balanced option with a fast encoding of 5.1s and a great VMAF value (94.33). Then, VP8 is the 
+fastest encoding with only 1.36s but with a VMAF value of 90.36. And even though that the
+VP9 has a similar VMAF value (90.27) as the VP8, it is encoded within 10.36 seconds.
+
+Therefore, AV1 is only worth it when a video is encoded once and watched many times
+(like YouTube, Netflix, or long-term archiving), where the long wait time doesn't matter
+and the extra quality is valuable; for live streaming, video calls, or everyday quick exports,
+it is too slow without special hardware, making H.265 the better choice in average.

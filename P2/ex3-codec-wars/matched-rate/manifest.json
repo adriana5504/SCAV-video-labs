@@ -1,0 +1,95 @@
+{
+  "input": "P2\\video\\BigBuckBunny.mp4",
+  "source_sha256": "6e76472e98c5bf47a8d845ebcd3f83eacaab73d9174fc3d775ddc6e07c6bcb0b",
+  "ffmpeg": "ffmpeg version 9.0.2-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+  "reference_video": {
+    "codec_name": "h264",
+    "width": 1280,
+    "height": 720,
+    "avg_frame_rate": "24/1",
+    "duration": "7.000000",
+    "nb_read_frames": "168"
+  },
+  "target_kbps": 1000,
+  "match_rate_tolerance": 0.03,
+  "attempts": {
+    "vp8": [
+      {
+        "encoder_kbps": 1000,
+        "measured_kbps": 1187.5234285714287,
+        "seconds": 1.4419141000253148
+      },
+      {
+        "encoder_kbps": 842,
+        "measured_kbps": 955.3348571428571,
+        "seconds": 1.3382083000033163
+      },
+      {
+        "encoder_kbps": 872,
+        "measured_kbps": 1021.3188571428572,
+        "seconds": 1.3635904000257142
+      }
+    ],
+    "vp9": [
+      {
+        "encoder_kbps": 1000,
+        "measured_kbps": 1982.3702857142857,
+        "seconds": 10.584955199970864
+      },
+      {
+        "encoder_kbps": 504,
+        "measured_kbps": 1235.2445714285714,
+        "seconds": 9.939181499998085
+      },
+      {
+        "encoder_kbps": 408,
+        "measured_kbps": 1099.7131428571429,
+        "seconds": 9.885779800009914
+      },
+      {
+        "encoder_kbps": 371,
+        "measured_kbps": 1030.5851428571427,
+        "seconds": 9.612748500017915
+      },
+      {
+        "encoder_kbps": 360,
+        "measured_kbps": 1030.654857142857,
+        "seconds": 10.08463070000289
+      },
+      {
+        "encoder_kbps": 349,
+        "measured_kbps": 1009.3028571428572,
+        "seconds": 10.35975999996299
+      }
+    ],
+    "h265": [
+      {
+        "encoder_kbps": 1000,
+        "measured_kbps": 890.408,
+        "seconds": 4.356232400052249
+      },
+      {
+        "encoder_kbps": 1123,
+        "measured_kbps": 1007.1005714285715,
+        "seconds": 5.099147599947173
+      }
+    ],
+    "av1": [
+      {
+        "encoder_kbps": 1000,
+        "measured_kbps": 1853.2868571428571,
+        "seconds": 37.76555619999999
+      },
+      {
+        "encoder_kbps": 540,
+        "measured_kbps": 1074.4937142857143,
+        "seconds": 29.997111200005747
+      },
+      {
+        "encoder_kbps": 503,
+        "measured_kbps": 1010.2502857142857,
+        "seconds": 28.65661629999522
+      }
+    ]
+  }
+}

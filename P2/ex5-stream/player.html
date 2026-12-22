@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BBB HLS Player</title>
+  <link rel="icon" type="image/png" href="play-icon.png?v=2" />
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #000;
+      --surface: #080808;
+      --surface-raised: #111;
+      --border: #292929;
+      --text: #f5f5f5;
+      --muted: #a7a7a7;
+      --accent: #44d17a;
+      --accent-soft: #123722;
+      --warning: #f0b429;
+      --danger: #ff6262;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .container { width: min(1120px, 100%); margin: 0 auto; padding: 28px 20px 48px; }
+    header { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; margin-bottom: 20px; }
+    h1 { margin: 0 0 6px; font-size: clamp(1.6rem, 4vw, 2.4rem); }
+    h2 { font-size: 1rem; margin: 0 0 14px; }
+    .subtitle { margin: 0; color: var(--muted); }
+    .badge, .status { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 999px; padding: 8px 12px; color: var(--muted); white-space: nowrap; }
+    .badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--warning); }
+    .badge.ready { color: var(--text); border-color: #235d38; }
+    .badge.ready::before { background: var(--accent); }
+    .badge.error { color: #ffd1d1; border-color: #6b2020; }
+    .badge.error::before { background: var(--danger); }
+    .video-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
+    .video-column { min-width: 0; }
+    .player-shell { background: var(--surface); border: 1px solid var(--border); border-radius: 0; overflow: visible; }
+    video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 16px; border-top: 1px solid var(--border); }
+    label { color: var(--muted); font-size: .9rem; }
+    select, button { border: 1px solid #3a3a3a; background: #171717; color: var(--text); border-radius: 8px; padding: 9px 12px; font: inherit; cursor: pointer; }
+    select:focus, button:focus, video:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
+    button:hover, select:hover { border-color: var(--accent); }
+    button.active { background: var(--accent-soft); border-color: var(--accent); color: #b7ffcf; }
+    .status { margin-left: auto; font-size: .88rem; }
+    .status[data-state="buffering"] { color: var(--warning); }
+    .status[data-state="error"] { color: #ffd1d1; border-color: #6b2020; }
+    .panel { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; }
+    .metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin: 0; }
+    .metric { background: var(--surface-raised); border: 1px solid var(--border); border-radius: 9px; padding: 11px; }
+    .metric dt { color: var(--muted); font-size: .78rem; }
+    .metric dd { margin: 4px 0 0; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+    .notice { display: none; margin-top: 16px; padding: 12px 14px; border: 1px solid #6b2020; border-radius: 10px; color: #ffd1d1; background: #1d0808; }
+    .notice.visible { display: block; }
+    .help { margin: 14px 0 0; color: var(--muted); font-size: .87rem; line-height: 1.5; }
+    @media (max-width: 900px) { .video-layout { grid-template-columns: 1fr; } }
+    @media (max-width: 760px) { header { display: block; } header .badge { margin-top: 14px; } .status { margin-left: 0; } }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <div>
+        <h1>Big Buck Bunny · Adaptive HLS</h1>
+        <p class="subtitle">Three source-native renditions · 720p · 480p · 360p</p>
+      </div>
+      <span id="supportBadge" class="badge">Connecting</span>
+    </header>
+
+    <div id="errorNotice" class="notice" role="alert"></div>
+
+    <section class="video-layout">
+      <div class="video-column">
+        <section class="player-shell" aria-label="Video player">
+          <video id="video" controls muted autoplay playsinline></video>
+        </section>
+        <div class="toolbar">
+          <label for="quality">Playback quality</label>
+          <select id="quality" aria-label="Playback quality"></select>
+          <span id="status" class="status" data-state="loading">Loading stream…</span>
+        </div>
+      </div>
+
+      <section class="panel telemetry-panel" aria-labelledby="metrics-title">
+        <h2 id="metrics-title">Stream telemetry</h2>
+        <dl class="metrics">
+          <div class="metric"><dt>Active rendition</dt><dd id="metricResolution">—</dd></div>
+          <div class="metric"><dt>Advertised bitrate</dt><dd id="metricBitrate">—</dd></div>
+          <div class="metric"><dt>Estimated bandwidth</dt><dd id="metricBandwidth">—</dd></div>
+          <div class="metric"><dt>Buffered media</dt><dd id="metricBuffer">—</dd></div>
+          <div class="metric"><dt>Dropped frames</dt><dd id="metricDropped">—</dd></div>
+          <div class="metric"><dt>Playback time</dt><dd id="metricTime">—</dd></div>
+        </dl>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const video = document.getElementById("video");
+      const qualitySelect = document.getElementById("quality");
+      const statusBadge = document.getElementById("status");
+      const supportBadge = document.getElementById("supportBadge");
+      const errorNotice = document.getElementById("errorNotice");
+      const src = "hls/master.m3u8";
+      let hls = null;
+      let levels = [];
+
+      const byId = id => document.getElementById(id);
+      const formatBitrate = bits => bits ? `${(bits / 1_000_000).toFixed(2)} Mbps` : "—";
+
+      function setStatus(text, state = "ready") { statusBadge.textContent = text; statusBadge.dataset.state = state; }
+      function showError(message) {
+        errorNotice.textContent = message;
+        errorNotice.classList.add("visible");
+        supportBadge.textContent = "Stream error";
+        supportBadge.className = "badge error";
+        setStatus("Playback unavailable", "error");
+      }
+      function rendition(level) {
+        if (!level) return null;
+        return { width: level.width, height: level.height, bitrate: level.bitrate || level.attrs?.BANDWIDTH };
+      }
+      function updateMetrics(level) {
+        const current = rendition(level);
+        byId("metricResolution").textContent = current ? `${current.width}×${current.height}` : "—";
+        byId("metricBitrate").textContent = current ? formatBitrate(current.bitrate) : "—";
+        byId("metricBandwidth").textContent = hls && hls.bandwidthEstimate ? formatBitrate(hls.bandwidthEstimate) : "—";
+        if (video.buffered.length) {
+          const end = video.buffered.end(video.buffered.length - 1);
+          byId("metricBuffer").textContent = `${Math.max(0, end - video.currentTime).toFixed(1)} s`;
+        } else byId("metricBuffer").textContent = "0.0 s";
+        const quality = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
+        const dropped = quality ? quality.droppedVideoFrames : (video.webkitDroppedFrameCount ?? null);
+        byId("metricDropped").textContent = dropped === null ? "—" : String(dropped);
+        byId("metricTime").textContent = `${video.currentTime.toFixed(1)} / ${Number.isFinite(video.duration) ? video.duration.toFixed(1) : "—"} s`;
+      }
+      function updateActiveLevel(levelIndex) {
+        const level = levels[levelIndex];
+        if (!level) return;
+        const current = rendition(level);
+        setStatus(`Selected: ${current.width}×${current.height}`, "ready");
+        updateMetrics(level);
+      }
+      function chooseLevel(index) {
+        if (!hls) return;
+        hls.currentLevel = index;
+        qualitySelect.value = String(index);
+        setStatus("Switching quality…", "ready");
+      }
+      function createQualityControls(initialIndex) {
+        qualitySelect.replaceChildren();
+        levels.forEach((level, index) => {
+          const current = rendition(level);
+          const option = document.createElement("option");
+          option.value = String(index);
+          option.textContent = `${current.height}p (${formatBitrate(current.bitrate)})`;
+          qualitySelect.appendChild(option);
+        });
+        chooseLevel(initialIndex);
+      }
+      function updateBufferAndTime() {
+        const levelIndex = hls ? hls.currentLevel : -1;
+        updateMetrics(levels[levelIndex]);
+      }
+
+      qualitySelect.addEventListener("change", () => chooseLevel(Number(qualitySelect.value)));
+      ["timeupdate", "progress", "durationchange"].forEach(eventName => video.addEventListener(eventName, updateBufferAndTime));
+      video.addEventListener("waiting", () => setStatus("Buffering…", "buffering"));
+      video.addEventListener("playing", () => {
+        if (hls && hls.currentLevel >= 0) updateActiveLevel(hls.currentLevel);
+        else setStatus("Playing", "ready");
+      });
+
+      if (window.Hls && Hls.isSupported()) {
+        hls = new Hls({ enableWorker: true });
+        hls.loadSource(src);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
+          levels = data.levels;
+          const highestIndex = levels.reduce(
+            (best, level, index) => level.height > levels[best].height ? index : best,
+            0,
+          );
+          createQualityControls(highestIndex);
+          supportBadge.textContent = "HLS ready";
+          supportBadge.className = "badge ready";
+          setStatus("Selecting highest quality…", "ready");
+        });
+        hls.on(Hls.Events.LEVEL_SWITCHED, (_, data) => updateActiveLevel(data.level));
+        hls.on(Hls.Events.FRAG_LOADED, updateBufferAndTime);
+        hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) showError(`HLS error: ${data.details || "fatal playback error"}`); });
+      } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        video.src = src;
+        supportBadge.textContent = "Native HLS";
+        supportBadge.className = "badge ready";
+        setStatus("Native HLS", "ready");
+      } else showError("This browser does not support HLS playback.");
+    })();
+  </script>
+</body>
+</html>

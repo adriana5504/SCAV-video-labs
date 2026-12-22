@@ -2,414 +2,144 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Monster API Studio — SCAV P2</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Monster API Studio</title>
+  <link rel="icon" type="image/png" href="play-icon.png?v=2" />
   <style>
-    :root {
-      --bg: #0d1117;
-      --panel: #161b22;
-      --border: #30363d;
-      --text: #e6edf3;
-      --muted: #8b949e;
-      --accent: #58a6ff;
-      --accent-hover: #79c0ff;
-      --success: #3fb950;
-      --error: #f85149;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: system-ui, -apple-system, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      padding: 2rem 1rem;
-    }
-    .container { max-width: 960px; margin: 0 auto; }
-    header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 1.5rem;
-      padding-bottom: 1rem;
-      border-bottom: 1px solid var(--border);
-    }
-    header h1 { font-size: 1.5rem; letter-spacing: -0.02em; }
-    .api-badge {
-      font-size: 0.85rem;
-      padding: 0.3rem 0.7rem;
-      border-radius: 999px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      color: var(--muted);
-    }
-    .api-badge.online { border-color: var(--success); color: var(--success); }
-    .grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 1.25rem;
-    }
-    @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
-    .card {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 1.25rem;
-    }
-    .card h2 { font-size: 1.05rem; margin-bottom: 1rem; color: var(--text); }
-    .dropzone {
-      border: 2px dashed var(--border);
-      border-radius: 10px;
-      padding: 2rem 1rem;
-      text-align: center;
-      cursor: pointer;
-      transition: border-color 0.2s, background 0.2s;
-      margin-bottom: 1rem;
-    }
-    .dropzone:hover, .dropzone.dragover {
-      border-color: var(--accent);
-      background: rgba(88, 166, 255, 0.06);
-    }
-    .dropzone p { color: var(--muted); font-size: 0.9rem; margin-top: 0.4rem; }
-    .file-name { color: var(--accent); font-weight: 600; word-break: break-all; }
-    label { display: block; font-size: 0.85rem; color: var(--muted); margin: 0.85rem 0 0.35rem; }
-    select, input[type="number"], input[type="text"] {
-      width: 100%;
-      padding: 0.55rem 0.7rem;
-      background: var(--bg);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      font-size: 0.95rem;
-    }
-    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-    button {
-      width: 100%;
-      margin-top: 1.25rem;
-      padding: 0.75rem 1rem;
-      background: var(--accent);
-      color: #0d1117;
-      font-weight: 700;
-      font-size: 0.95rem;
-      border: none;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: background 0.2s, opacity 0.2s;
-    }
-    button:hover { background: var(--accent-hover); }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    .progress-wrap { margin-top: 1rem; display: none; }
-    .progress-bar {
-      width: 100%;
-      height: 10px;
-      background: var(--bg);
-      border-radius: 999px;
-      overflow: hidden;
-      border: 1px solid var(--border);
-    }
-    .progress-fill {
-      height: 100%;
-      width: 0%;
-      background: var(--accent);
-      transition: width 0.15s linear;
-    }
-    .status-text {
-      font-size: 0.85rem;
-      color: var(--muted);
-      margin-top: 0.45rem;
-    }
-    .status-text.error { color: var(--error); }
-    .status-text.ok { color: var(--success); }
-    video {
-      width: 100%;
-      border-radius: 8px;
-      background: #000;
-      display: none;
-      margin-bottom: 0.75rem;
-    }
-    pre {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.85rem;
-      font-size: 0.8rem;
-      overflow: auto;
-      max-height: 360px;
-      display: none;
-      color: #c9d1d9;
-    }
-    .download-btn {
-      display: none;
-      text-align: center;
-      text-decoration: none;
-      padding: 0.65rem 1rem;
-      border-radius: 8px;
-      background: var(--success);
-      color: #0d1117;
-      font-weight: 700;
-      margin-top: 0.5rem;
-    }
-    .placeholder {
-      color: var(--muted);
-      font-size: 0.9rem;
-      text-align: center;
-      padding: 3rem 1rem;
-    }
-    .hidden { display: none; }
+    :root { color-scheme: dark; --bg:#000; --surface:#080808; --surface-raised:#111; --border:#292929; --text:#f5f5f5; --muted:#a7a7a7; --accent:#44d17a; --accent-soft:#123722; --warning:#f0b429; --danger:#ff6262; }
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    .container { width:min(1240px,100%); margin:0 auto; padding:28px 20px 52px; }
+    header { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; margin-bottom:20px; }
+    h1 { margin:0 0 6px; font-size:clamp(1.7rem,4vw,2.5rem); } h2 { font-size:1rem; margin:0 0 14px; }
+    h3 { font-size:.9rem; margin:18px 0 10px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
+    .subtitle { margin:0; color:var(--muted); }
+    .badge,.status { display:inline-flex; align-items:center; gap:8px; border:1px solid var(--border); border-radius:999px; padding:8px 12px; color:var(--muted); white-space:nowrap; }
+    .badge::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--warning); }
+    .badge.ready { color:var(--text); border-color:#235d38; } .badge.ready::before { background:var(--accent); }
+    .badge.error { color:#ffd1d1; border-color:#6b2020; } .badge.error::before { background:var(--danger); }
+    .layout { display:grid; grid-template-columns:minmax(300px,370px) minmax(0,1fr); gap:16px; align-items:start; }
+    .panel { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px; }
+    .dropzone { border:2px dashed var(--border); padding:26px 16px; text-align:center; cursor:pointer; transition:border-color .2s,background .2s; }
+    .dropzone:hover,.dropzone.dragover { border-color:var(--accent); background:rgba(68,209,122,.06); }
+    .dropzone p { color:var(--muted); font-size:.88rem; margin:8px 0 0; } .file-name { color:var(--accent); font-weight:650; word-break:break-word; }
+    label { display:block; color:var(--muted); font-size:.84rem; margin:16px 0 6px; }
+    select,input[type="text"] { width:100%; border:1px solid #3a3a3a; background:#171717; color:var(--text); padding:10px 12px; font:inherit; }
+    select:disabled { opacity:.48; cursor:not-allowed; } select:focus,input:focus,button:focus,video:focus { outline:2px solid var(--accent); outline-offset:2px; }
+    button { width:100%; margin-top:16px; border:1px solid var(--accent); background:var(--accent-soft); color:#b7ffcf; padding:11px 14px; font:inherit; font-weight:650; cursor:pointer; }
+    button:hover:not(:disabled) { background:#174b2d; } button:disabled { opacity:.45; cursor:not-allowed; }
+    .hint,.empty { color:var(--muted); font-size:.86rem; line-height:1.5; } .hint { margin:12px 0 0; } .hidden { display:none !important; }
+    .progress-wrap { margin-top:16px; } .progress-bar { height:9px; background:#171717; border:1px solid var(--border); overflow:hidden; }
+    .progress-fill { width:0; height:100%; background:var(--accent); transition:width .15s linear; }
+    .status { margin-top:10px; font-size:.86rem; } .status[data-state="error"] { color:#ffd1d1; border-color:#6b2020; } .status[data-state="working"] { color:var(--warning); }
+    .result-shell { min-height:280px; display:flex; flex-direction:column; justify-content:center; } video { display:none; width:100%; max-height:520px; background:#000; }
+    .result-placeholder { text-align:center; color:var(--muted); padding:56px 20px; } .download { display:none; margin-top:14px; color:#b7ffcf; }
+    pre { display:none; max-height:360px; overflow:auto; margin:0; padding:14px; background:#050505; border:1px solid var(--border); color:#d7ffe3; white-space:pre-wrap; word-break:break-word; }
+    .metadata { grid-column:1 / -1; } .metadata-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+    .metric { background:var(--surface-raised); border:1px solid var(--border); padding:11px; min-width:0; } .metric dt { color:var(--muted); font-size:.75rem; }
+    .metric dd { margin:4px 0 0; font-size:.96rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+    .track-list,.plan-list { display:grid; gap:8px; margin:0; padding:0; list-style:none; } .track-list li,.plan-list li { display:flex; justify-content:space-between; gap:12px; padding:9px 11px; background:var(--surface-raised); border:1px solid var(--border); font-size:.86rem; }
+    .track-list span,.plan-list span { color:var(--muted); } .plan { margin-top:14px; }
+    .notice { margin-top:16px; padding:12px 14px; border:1px solid #6b2020; color:#ffd1d1; background:#1d0808; }
+    @media (max-width:900px) { .metadata-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (max-width:760px) { header { display:block; } header .badge { margin-top:14px; } .layout { grid-template-columns:1fr; } .metadata { grid-column:auto; } }
+    @media (max-width:430px) { .metadata-grid { grid-template-columns:1fr; } }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <h1>Monster API Studio</h1>
-      <span id="apiBadge" class="api-badge">Checking API...</span>
-    </header>
-
-    <div class="grid">
-      <!-- Left: Controls -->
-      <div class="card">
-        <h2>1. Upload &amp; Configure</h2>
-
-        <div id="dropzone" class="dropzone">
-          <strong id="dropTitle">Click or drop a video file here</strong>
-          <p id="dropSub">MP4, WebM, MOV (max 100 MB)</p>
-          <input id="fileInput" type="file" accept="video/*" hidden />
+  <main class="container">
+    <header><div><h1>Monster API Studio</h1><p class="subtitle">Upload once, inspect the media, then choose a valid FFmpeg operation.</p></div><span id="apiBadge" class="badge">Checking API</span></header>
+    <div id="notice" class="notice hidden" role="alert"></div>
+    <section class="layout">
+      <section class="panel" aria-labelledby="controls-title">
+        <h2 id="controls-title">Source and operation</h2>
+        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Choose a video file"><strong id="dropTitle">Click or drop a video file here</strong><p id="dropSub">MP4, WebM or MOV · maximum 100 MB</p><input id="fileInput" type="file" accept="video/*,.mp4,.webm,.mov,.mkv" hidden /></div>
+        <label for="apiUrl">API base URL</label><input id="apiUrl" type="text" value="http://127.0.0.1:8002" />
+        <div id="operationArea" class="hidden">
+          <label for="operation">Operation</label>
+          <select id="operation"><option value="convert">Convert codec</option><option value="ladder">Generate source-aware encoding ladder</option><option value="resize">Resize to a valid profile</option><option value="chroma">Change chroma subsampling</option></select>
+          <div id="opts-convert"><label for="codec">Target codec</label><select id="codec"><option value="h265">H.265 / HEVC (.mp4)</option><option value="vp9">VP9 (.webm)</option><option value="vp8">VP8 (.webm)</option><option value="av1">AV1 (.mp4)</option></select></div>
+          <div id="opts-ladder" class="hidden"><p class="hint">The ladder is calculated from the uploaded video and never upscales it.</p><ul id="ladderPlan" class="plan-list plan"></ul></div>
+          <div id="opts-resize" class="hidden"><label for="resizePreset">Output profile</label><select id="resizePreset"></select><p class="hint">Only even, aspect-preserving resolutions no larger than the source are offered.</p></div>
+          <div id="opts-chroma" class="hidden"><label for="chromaMode">Chroma mode</label><select id="chromaMode"><option value="4:2:0">4:2:0 · yuv420p</option><option value="4:2:2">4:2:2 · yuv422p</option><option value="4:4:4">4:4:4 · yuv444p</option></select></div>
+          <button id="runBtn" disabled>Run operation</button>
+          <div id="progressWrap" class="progress-wrap hidden"><div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div><div id="status" class="status" data-state="working">Waiting</div></div>
         </div>
-
-        <label for="apiUrl">API Base URL</label>
-        <input id="apiUrl" type="text" value="http://127.0.0.1:8002" />
-
-        <label for="operation">Operation</label>
-        <select id="operation">
-          <option value="convert">Convert Codec (/video/convert)</option>
-          <option value="ladder">Encoding Ladder 1080p→360p (/video/ladder)</option>
-          <option value="resize">Resize Video (/video/resize)</option>
-          <option value="chroma">Chroma Subsampling (/video/chroma)</option>
-          <option value="info">Inspect Metadata (/video/info)</option>
-        </select>
-
-        <div id="opts-convert">
-          <label for="codec">Target Codec</label>
-          <select id="codec">
-            <option value="h265">H.265 / HEVC (.mp4)</option>
-            <option value="vp9">VP9 (.webm)</option>
-            <option value="vp8">VP8 (.webm)</option>
-            <option value="av1">AV1 (.mp4)</option>
-          </select>
-        </div>
-
-        <div id="opts-resize" class="hidden">
-          <div class="row">
-            <div>
-              <label for="width">Width</label>
-              <input id="width" type="number" value="1280" min="16" step="2" />
-            </div>
-            <div>
-              <label for="height">Height</label>
-              <input id="height" type="number" value="720" min="16" step="2" />
-            </div>
-          </div>
-        </div>
-
-        <div id="opts-chroma" class="hidden">
-          <label for="chromaMode">Chroma Mode</label>
-          <select id="chromaMode">
-            <option value="4:2:0">4:2:0 (yuv420p)</option>
-            <option value="4:2:2">4:2:2 (yuv422p)</option>
-            <option value="4:4:4">4:4:4 (yuv444p)</option>
-          </select>
-        </div>
-
-        <button id="runBtn" disabled>Run Job</button>
-
-        <div id="progressWrap" class="progress-wrap">
-          <div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div>
-          <div id="statusText" class="status-text">Idle</div>
-        </div>
-      </div>
-
-      <!-- Right: Result -->
-      <div class="card">
-        <h2>2. Result</h2>
-        <div id="placeholder" class="placeholder">
-          Upload a video and click <strong>Run Job</strong> to preview or download the output.
-        </div>
-        <video id="resultVideo" controls></video>
-        <pre id="resultJson"></pre>
-        <a id="downloadLink" class="download-btn" href="#" download>Download Output</a>
-      </div>
-    </div>
-  </div>
-
+        <p id="emptyHint" class="hint">Choose a video to inspect its streams and unlock compatible operations.</p>
+      </section>
+      <section class="panel result-shell" aria-labelledby="result-title"><h2 id="result-title">Result</h2><div id="placeholder" class="result-placeholder">The transformed video or downloadable ladder will appear here.</div><video id="resultVideo" controls playsinline></video><pre id="resultJson"></pre><a id="downloadLink" class="download" href="#" download>Download output</a></section>
+      <section id="metadataPanel" class="panel metadata hidden" aria-labelledby="metadata-title"><h2 id="metadata-title">Detected media</h2><div id="metadataGrid" class="metadata-grid"></div><h3>Tracks</h3><ul id="trackList" class="track-list"></ul><p id="frameSummary" class="hint"></p></section>
+    </section>
+  </main>
   <script>
-    const apiUrlInput = document.getElementById("apiUrl");
-    const apiBadge = document.getElementById("apiBadge");
-    const dropzone = document.getElementById("dropzone");
-    const fileInput = document.getElementById("fileInput");
-    const dropTitle = document.getElementById("dropTitle");
-    const dropSub = document.getElementById("dropSub");
-    const operationSelect = document.getElementById("operation");
-    const runBtn = document.getElementById("runBtn");
-    const progressWrap = document.getElementById("progressWrap");
-    const progressFill = document.getElementById("progressFill");
-    const statusText = document.getElementById("statusText");
-    const placeholder = document.getElementById("placeholder");
-    const resultVideo = document.getElementById("resultVideo");
-    const resultJson = document.getElementById("resultJson");
-    const downloadLink = document.getElementById("downloadLink");
-
-    let selectedFile = null;
-    let currentObjectUrl = null;
-
-    async function checkHealth() {
-      try {
-        const res = await fetch(`${apiUrlInput.value.replace(/\/$/, "")}/health`);
-        if (res.ok) {
-          apiBadge.textContent = "API Online";
-          apiBadge.classList.add("online");
-          return;
-        }
-      } catch (_) {}
-      apiBadge.textContent = "API Offline";
-      apiBadge.classList.remove("online");
-    }
-    checkHealth();
-    apiUrlInput.addEventListener("change", checkHealth);
-
-    function setFile(file) {
-      if (!file) return;
-      selectedFile = file;
-      dropTitle.textContent = file.name;
-      dropTitle.className = "file-name";
-      dropSub.textContent = `${(file.size / (1024 * 1024)).toFixed(2)} MB`;
-      runBtn.disabled = false;
-    }
-
-    dropzone.addEventListener("click", () => fileInput.click());
-    fileInput.addEventListener("change", () => setFile(fileInput.files[0]));
-    dropzone.addEventListener("dragover", (e) => {
-      e.preventDefault();
-      dropzone.classList.add("dragover");
-    });
-    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
-    dropzone.addEventListener("drop", (e) => {
-      e.preventDefault();
-      dropzone.classList.remove("dragover");
-      setFile(e.dataTransfer.files[0]);
-    });
-
-    operationSelect.addEventListener("change", () => {
-      const op = operationSelect.value;
-      document.getElementById("opts-convert").classList.toggle("hidden", op !== "convert");
-      document.getElementById("opts-resize").classList.toggle("hidden", op !== "resize");
-      document.getElementById("opts-chroma").classList.toggle("hidden", op !== "chroma");
-    });
-
-    function resetOutput() {
-      if (currentObjectUrl) {
-        URL.revokeObjectURL(currentObjectUrl);
-        currentObjectUrl = null;
+    (() => {
+      const $ = id => document.getElementById(id);
+      const apiUrlInput=$("apiUrl"), apiBadge=$("apiBadge"), dropzone=$("dropzone"), fileInput=$("fileInput"), dropTitle=$("dropTitle"), dropSub=$("dropSub");
+      const operationArea=$("operationArea"), emptyHint=$("emptyHint"), operationSelect=$("operation"), resizePreset=$("resizePreset"), ladderPlan=$("ladderPlan"), runBtn=$("runBtn");
+      const progressWrap=$("progressWrap"), progressFill=$("progressFill"), status=$("status"), notice=$("notice"), placeholder=$("placeholder"), resultVideo=$("resultVideo"), resultJson=$("resultJson"), downloadLink=$("downloadLink");
+      const metadataPanel=$("metadataPanel"), metadataGrid=$("metadataGrid"), trackList=$("trackList"), frameSummary=$("frameSummary");
+      let selectedFile=null, metadata=null, currentObjectUrl=null;
+      const baseUrl=()=>apiUrlInput.value.trim().replace(/\/$/,"");
+      const formatBytes=bytes=>`${(bytes/(1024*1024)).toFixed(2)} MB`;
+      const formatBitrate=bits=>bits?`${(Number(bits)/1000).toFixed(0)} kb/s`:"—";
+      const formatDuration=value=>value==null?"—":`${Number(value).toFixed(2)} s`;
+      const escapeText=value=>value==null||value===""?"—":String(value);
+      function showNotice(message){notice.textContent=message;notice.classList.remove("hidden");} function clearNotice(){notice.textContent="";notice.classList.add("hidden");}
+      function setStatus(text,state="working"){status.textContent=text;status.dataset.state=state;} function setApiState(text,state){apiBadge.textContent=text;apiBadge.className=`badge ${state}`;}
+      async function checkHealth(){try{const response=await fetch(`${baseUrl()}/health`);if(!response.ok)throw Error();setApiState("API online","ready");}catch(_){setApiState("API offline","error");}}
+      checkHealth(); apiUrlInput.addEventListener("change",checkHealth);
+      function resetResult(){if(currentObjectUrl)URL.revokeObjectURL(currentObjectUrl);currentObjectUrl=null;resultVideo.removeAttribute("src");resultVideo.load();resultVideo.style.display="none";resultJson.style.display="none";resultJson.textContent="";downloadLink.style.display="none";placeholder.style.display="block";}
+      function resetMetadata(){metadata=null;operationArea.classList.add("hidden");emptyHint.classList.remove("hidden");metadataPanel.classList.add("hidden");runBtn.disabled=true;resizePreset.replaceChildren();ladderPlan.replaceChildren();resetResult();}
+      function setFile(file){if(!file)return;if(file.size===0){showNotice("The selected file is empty.");return;}selectedFile=file;dropTitle.textContent=file.name;dropTitle.className="file-name";dropSub.textContent=`${formatBytes(file.size)} · analysing with ffprobe…`;clearNotice();resetMetadata();inspectFile(file);}
+      dropzone.addEventListener("click",()=>fileInput.click());dropzone.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" ")fileInput.click();});fileInput.addEventListener("change",()=>setFile(fileInput.files[0]));
+      dropzone.addEventListener("dragover",event=>{event.preventDefault();dropzone.classList.add("dragover");});dropzone.addEventListener("dragleave",()=>dropzone.classList.remove("dragover"));dropzone.addEventListener("drop",event=>{event.preventDefault();dropzone.classList.remove("dragover");setFile(event.dataTransfer.files[0]);});
+      async function inspectFile(file){const formData=new FormData();formData.append("file",file);try{const response=await fetch(`${baseUrl()}/video/info`,{method:"POST",body:formData});const payload=await response.json().catch(()=>({}));if(!response.ok)throw Error(payload.detail||`Metadata request failed (${response.status})`);metadata=payload;renderMetadata(payload);populateProfiles(payload.available_resolutions||[]);renderLadderPlan(payload.available_resolutions||[]);operationArea.classList.remove("hidden");emptyHint.classList.add("hidden");runBtn.disabled=false;dropSub.textContent=`${formatBytes(file.size)} · metadata ready`;setApiState("API online · analysed","ready");}catch(error){showNotice(`Could not inspect this video: ${error.message}`);dropSub.textContent=`${formatBytes(file.size)} · metadata unavailable`;setApiState("Inspection failed","error");}}
+      function metric(label,value){const wrapper=document.createElement("div");wrapper.className="metric";const title=document.createElement("dt");title.textContent=label;const content=document.createElement("dd");content.textContent=value;wrapper.append(title,content);return wrapper;}
+      function renderMetadata(info) {
+        const video = info.video || {}, audio = info.audio || {}, container = info.container || {};
+        const dimensions = video.width && video.height ? `${video.width} × ${video.height}` : "—";
+        metadataGrid.replaceChildren(
+          metric("Container", escapeText(container.format_name)),
+          metric("Container size", container.size ? formatBytes(Number(container.size)) : "—"),
+          metric("Container bitrate", formatBitrate(container.bit_rate)),
+          metric("Video codec", escapeText(video.codec_name)),
+          metric("Resolution", dimensions),
+          metric("Aspect ratio", escapeText(video.displayed_aspect_ratio)),
+          metric("Profile / level", `${escapeText(video.profile)} / ${escapeText(video.level)}`),
+          metric("Pixel format", escapeText(video.pix_fmt)),
+          metric("Colour space", escapeText(video.color_space)),
+          metric("Duration", formatDuration(video.duration || container.duration)),
+          metric("Video bitrate", formatBitrate(video.bit_rate)),
+          metric("Frame rate", video.fps ? `${video.fps} fps` : "—"),
+          metric("Encoded frames", escapeText(video.nb_frames)),
+          metric("Audio codec", escapeText(audio.codec_name)),
+          metric("Audio profile", escapeText(audio.profile)),
+          metric("Audio bitrate", formatBitrate(audio.bit_rate)),
+          metric("Audio channels", escapeText(audio.channels)),
+          metric("Channel layout", escapeText(audio.channel_layout)),
+          metric("Sample rate", audio.sample_rate ? `${audio.sample_rate} Hz` : "—"),
+        );
+        trackList.replaceChildren();
+        (info.tracks || []).forEach(track => {
+          const item = document.createElement("li"), description = document.createElement("strong"), details = document.createElement("span");
+          description.textContent = `${track.type || "stream"} ${track.index ?? ""}`;
+          details.textContent = `${track.codec_name || "unknown codec"}${track.width ? ` · ${track.width}×${track.height}` : ""}${track.channels ? ` · ${track.channels} ch` : ""}`;
+          item.append(description, details);
+          trackList.appendChild(item);
+        });
+        const frameTypes = (info.frames || {}).pict_type || [];
+        const counts = frameTypes.reduce((result, type) => { result[type] = (result[type] || 0) + 1; return result; }, {});
+        frameSummary.textContent = frameTypes.length
+          ? `Frame types: ${Object.entries(counts).map(([type, count]) => `${type} ${count}`).join(" · ")}`
+          : "Frame type summary unavailable.";
+        metadataPanel.classList.remove("hidden");
       }
-      resultVideo.style.display = "none";
-      resultVideo.removeAttribute("src");
-      resultJson.style.display = "none";
-      downloadLink.style.display = "none";
-      placeholder.style.display = "none";
-    }
-
-    runBtn.addEventListener("click", () => {
-      if (!selectedFile) return;
-
-      const base = apiUrlInput.value.replace(/\/$/, "");
-      const op = operationSelect.value;
-      const formData = new FormData();
-      formData.append("file", selectedFile);
-
-      let endpoint = "";
-      let responseType = "blob";
-
-      if (op === "convert") {
-        endpoint = "/video/convert";
-        formData.append("codec", document.getElementById("codec").value);
-      } else if (op === "ladder") {
-        endpoint = "/video/ladder";
-      } else if (op === "resize") {
-        endpoint = "/video/resize";
-        formData.append("width", document.getElementById("width").value);
-        formData.append("height", document.getElementById("height").value);
-      } else if (op === "chroma") {
-        endpoint = "/video/chroma";
-        formData.append("mode", document.getElementById("chromaMode").value);
-      } else if (op === "info") {
-        endpoint = "/video/info";
-        responseType = "json";
-      }
-
-      runBtn.disabled = true;
-      progressWrap.style.display = "block";
-      progressFill.style.width = "0%";
-      statusText.className = "status-text";
-      statusText.textContent = "Uploading video...";
-
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", `${base}${endpoint}`, true);
-      xhr.responseType = responseType;
-
-      xhr.upload.addEventListener("progress", (e) => {
-        if (e.lengthComputable) {
-          const pct = Math.round((e.loaded / e.total) * 100);
-          progressFill.style.width = `${pct}%`;
-          statusText.textContent = pct < 100
-            ? `Uploading... ${pct}%`
-            : "Processing on FFmpeg worker... please wait";
-        }
-      });
-
-      xhr.addEventListener("load", () => {
-        runBtn.disabled = false;
-        if (xhr.status >= 200 && xhr.status < 300) {
-          progressFill.style.width = "100%";
-          statusText.className = "status-text ok";
-          statusText.textContent = "Done!";
-          resetOutput();
-
-          if (responseType === "json") {
-            resultJson.textContent = JSON.stringify(xhr.response, null, 2);
-            resultJson.style.display = "block";
-            return;
-          }
-
-          const blob = xhr.response;
-          const disposition = xhr.getResponseHeader("Content-Disposition") || "";
-          const match = disposition.match(/filename="?([^"]+)"?/);
-          const filename = match ? match[1] : `output_${op}`;
-          currentObjectUrl = URL.createObjectURL(blob);
-
-          if (blob.type.startsWith("video/")) {
-            resultVideo.src = currentObjectUrl;
-            resultVideo.style.display = "block";
-          } else {
-            resultJson.textContent = `Ready: ${filename} (${(blob.size / (1024 * 1024)).toFixed(2)} MB)`;
-            resultJson.style.display = "block";
-          }
-
-          downloadLink.href = currentObjectUrl;
-          downloadLink.download = filename;
-          downloadLink.textContent = `Download ${filename}`;
-          downloadLink.style.display = "block";
-        } else {
-          statusText.className = "status-text error";
-          statusText.textContent = `Error ${xhr.status}: request failed.`;
-        }
-      });
-
-      xhr.addEventListener("error", () => {
-        runBtn.disabled = false;
-        statusText.className = "status-text error";
-        statusText.textContent = "Network/CORS error. Check that the API is running with CORS enabled.";
-      });
-
-      xhr.send(formData);
-    });
+      function populateProfiles(profiles){resizePreset.replaceChildren();profiles.forEach((profile,index)=>{const option=document.createElement("option");option.value=String(index);option.textContent=`${profile.name} · ${profile.width}×${profile.height}`;resizePreset.appendChild(option);});if(!profiles.length){const option=document.createElement("option");option.textContent="No supported downscale profiles";option.disabled=true;resizePreset.appendChild(option);}}
+      function renderLadderPlan(profiles){ladderPlan.replaceChildren();if(!profiles.length){const item=document.createElement("li");item.textContent="No supported ladder profiles for this source.";ladderPlan.appendChild(item);return;}profiles.forEach(profile=>{const item=document.createElement("li"),name=document.createElement("strong"),bitrate=document.createElement("span");name.textContent=`${profile.name} · ${profile.width}×${profile.height}`;bitrate.textContent=profile.bitrate;item.append(name,bitrate);ladderPlan.appendChild(item);});}
+      operationSelect.addEventListener("change",()=>{const operation=operationSelect.value;["convert","ladder","resize","chroma"].forEach(name=>$(`opts-${name}`).classList.toggle("hidden",operation!==name));});
+      function showOutput(blob,filename,operation){currentObjectUrl=URL.createObjectURL(blob);if(blob.type.startsWith("video/")){resultVideo.src=currentObjectUrl;resultVideo.style.display="block";placeholder.style.display="none";}else{resultJson.textContent=`Ready: ${filename}\nSize: ${formatBytes(blob.size)}\nThe ladder ZIP contains the generated MP4 renditions and ladder.json.`;resultJson.style.display="block";placeholder.style.display="none";}downloadLink.href=currentObjectUrl;downloadLink.download=filename;downloadLink.textContent=`Download ${operation==="ladder"?"ladder ZIP":filename}`;downloadLink.style.display="inline-block";}
+      runBtn.addEventListener("click",()=>{if(!selectedFile||!metadata)return;const operation=operationSelect.value,formData=new FormData();formData.append("file",selectedFile);let endpoint="";if(operation==="convert"){endpoint="/video/convert";formData.append("codec",$("codec").value);}else if(operation==="ladder"){endpoint="/video/ladder";}else if(operation==="resize"){endpoint="/video/resize";const profile=(metadata.available_resolutions||[])[Number(resizePreset.value)];if(!profile){showNotice("No valid resize profile is available for this source.");return;}formData.append("width",profile.width);formData.append("height",profile.height);}else{endpoint="/video/chroma";formData.append("mode",$("chromaMode").value);}clearNotice();resetResult();runBtn.disabled=true;progressWrap.classList.remove("hidden");progressFill.style.width="0%";setStatus("Uploading video…","working");const xhr=new XMLHttpRequest();xhr.open("POST",`${baseUrl()}${endpoint}`,true);xhr.responseType="blob";xhr.upload.addEventListener("progress",event=>{if(!event.lengthComputable)return;const percentage=Math.round((event.loaded/event.total)*100);progressFill.style.width=`${percentage}%`;setStatus(percentage<100?`Uploading… ${percentage}%`:"FFmpeg is processing…","working");});xhr.addEventListener("load",async()=>{runBtn.disabled=false;if(xhr.status<200||xhr.status>=300){let message=`Request failed (${xhr.status})`;try{message=JSON.parse(await xhr.response.text()).detail||message;}catch(_){}showNotice(message);setStatus("Operation failed","error");return;}progressFill.style.width="100%";setStatus("Complete","ready");const disposition=xhr.getResponseHeader("Content-Disposition")||"",match=disposition.match(/filename="?([^";]+)"?/i),filename=match?match[1]:`output_${operation}`;showOutput(xhr.response,filename,operation);});xhr.addEventListener("error",()=>{runBtn.disabled=false;showNotice("Network/CORS error. Check that the API and FFmpeg worker are running.");setStatus("Network error","error");});xhr.send(formData);});
+    })();
   </script>
 </body>
 </html>

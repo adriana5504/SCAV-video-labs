@@ -35,7 +35,8 @@ def test_video_info_returns_requested_groups(monkeypatch):
     )
 
     assert response.status_code == 200
-    assert response.json() == expected
+    body = response.json()
+    assert body == {**expected, "available_resolutions": []}
 
 
 def test_video_info_rejects_empty_upload():
@@ -44,6 +45,27 @@ def test_video_info_rejects_empty_upload():
         files={"file": ("bbb.mp4", b"", "video/mp4")},
     )
     assert response.status_code == 400
+
+
+def test_video_info_returns_source_aware_resolution_profiles(monkeypatch):
+    monkeypatch.setattr(
+        FFmpegUtils,
+        "probe_video_info",
+        lambda self, input_path: {
+            "video": {"width": 1920, "height": 1080},
+            "container": {}, "audio": {}, "frames": {}, "tracks": [],
+        },
+    )
+
+    response = client.post(
+        "/video/info",
+        files={"file": ("source.mp4", b"input-video", "video/mp4")},
+    )
+
+    assert response.status_code == 200
+    assert [item["name"] for item in response.json()["available_resolutions"]] == [
+        "1080p", "720p", "480p", "360p"
+    ]
 
 
 def test_normalize_video_probe_selects_requested_fields():
@@ -74,6 +96,27 @@ def test_normalize_video_probe_selects_requested_fields():
     assert result["video"]["fps"] == 24.0
     assert result["audio"] == {"codec_name": "aac"}
     assert result["frames"] == {"pict_type": ["I", "B"]}
+    assert result["tracks"][0]["type"] == "video"
+
+
+def test_normalize_video_probe_includes_dimensions_and_audio_details():
+    result = normalize_video_probe({
+        "format": {"format_name": "mp4", "duration": "7.0", "size": "1000", "bit_rate": "2000"},
+        "streams": [{
+            "index": 0, "codec_type": "video", "codec_name": "h264",
+            "width": 1280, "height": 720, "avg_frame_rate": "24/1",
+        }, {
+            "index": 1, "codec_type": "audio", "codec_name": "aac",
+            "channels": 2, "channel_layout": "stereo", "sample_rate": "48000",
+        }],
+        "frames": [],
+    })
+
+    assert result["video"]["width"] == 1280
+    assert result["video"]["height"] == 720
+    assert result["audio"]["channels"] == 2
+    assert result["audio"]["sample_rate"] == 48000
+    assert result["container"]["size"] == 1000
 
 
 def test_probe_video_info_builds_ffprobe_json_command(monkeypatch):

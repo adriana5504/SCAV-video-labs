@@ -95,6 +95,155 @@ The [verification record](PROMPTS.md#p2-exercise-2---codec-converter) includes
 the commands and results. The [FFprobe evidence](ex2-codec-converter/) is
 small enough to commit. Git ignores the generated MP4 and WebM files.
 
+## Exercise 3 — Codec Wars
+
+The benchmark runs on the host. It requires Python with Matplotlib and an
+FFmpeg build with the `libvmaf` filter plus the four software encoders.
+
+```powershell
+ffmpeg -hide_banner -h filter=libvmaf
+python P2/ex3-codec-wars/codec_wars.py P2/video/BigBuckBunny.mp4 --duration 7 --bitrate 1000k --out-dir P2/ex3-codec-wars/common-setting
+python P2/ex3-codec-wars/codec_wars.py P2/video/BigBuckBunny.mp4 --duration 7 --bitrate 1000k --match-rate --out-dir P2/ex3-codec-wars/matched-rate
+```
+
+For the submitted comparison, use the **matched-rate run** (the second
+command). It calibrates each encoder until its measured video packet rate is
+within 3% of 1,000 kb/s, so file size and VMAF are compared at approximately
+the same delivered bitrate. The reported encode time is for the accepted
+encode; the manifest records every calibration attempt and its time.
+
+The first command is retained as a secondary diagnostic: it passes the same
+`-b:v 1000k` setting to every encoder, but FFmpeg's rate control produces
+different measured rates on this short clip. It therefore is not the fair
+same-delivered-bitrate comparison. Both protocols report file sizes in MiB
+and check that every VMAF measurement covers the same 168 decoded frames.
+Frame alignment uses frame index on the constant-frame-rate BBB clip.
+
+- [Codec Wars comparison report](ex3-codec-wars/comparison.md).
+- **Primary 7-second matched-rate table**
+  ([results](ex3-codec-wars/matched-rate/results.md),
+  [chart](ex3-codec-wars/matched-rate/codec_wars_chart.png)).
+- Secondary 7-second common-setting table
+  ([results](ex3-codec-wars/common-setting/results.md),
+  [chart](ex3-codec-wars/common-setting/codec_wars_chart.png)).
+
+The [student's justification](ex3-codec-wars/justification.txt) is stored
+separately. The [benchmark log](PROMPTS.md#p2-exercise-3---7-second-codec-wars-rerun)
+explains how the new evidence was collected.
+
+## Exercise 4 — Encoding ladder
+
+`POST /video/ladder` accepts a video upload and returns
+`encoding_ladder.zip`. The endpoint creates source-aware H.264 MP4 renditions
+by composing the existing `FFmpegUtils.resize_video` operation. It never
+upscales: for the supplied BBB input, its AAC audio is copied into the 720p,
+480p and 360p MP4s. The ZIP also contains `ladder.json` describing the exact
+renditions and target bitrates.
+
+| Rendition | Resolution | Target video bitrate |
+|---|---:|---:|
+| `bbb_720p.mp4` | 1280×720 | 2500 kb/s |
+| `bbb_480p.mp4` | 854×480 | 1000 kb/s |
+| `bbb_360p.mp4` | 640×360 | 600 kb/s |
+
+```powershell
+curl.exe --fail --max-time 600 `
+  -F "file=@P2/video/BigBuckBunny.mp4" `
+  -o P2/ex4/encoding_ladder.zip `
+  http://127.0.0.1:8002/video/ladder
+```
+
+The supplied BBB video is 1280×720, so the ladder skips the conventional
+1080p rung rather than upscaling the source. The complete request, FFprobe
+measurements and test results are in
+[the Exercise 4 evidence](ex4/evidence/ladder_results.md).
+
+For other source resolutions, the same endpoint derives profiles from the
+source's shorter dimension. It can expose 2160p, 1440p, 1080p, 720p, 480p and
+360p where those profiles fit without upscaling, while preserving the source
+aspect ratio.
+
+BBB is an animated cartoon with broad, relatively uniform regions and less
+fine texture than a football match, so it can normally use lower bitrates at
+the same resolution. Football needs more bitrate because grass texture,
+crowd detail, rapid motion and camera pans change many pixels between frames;
+its ladder would usually keep higher bitrates and may include a useful 1080p
+or 4K top rung.
+
+## Exercise 5 — HLS adaptive stream
+
+`P2/ex5-stream/package_hls.py` packages the three-rung Exercise 4 ladder as a VOD HLS
+presentation. It writes one master playlist and one media playlist per
+source-native rendition:
+
+```powershell
+Expand-Archive -LiteralPath P2/ex4/encoding_ladder.zip -DestinationPath P2/ex5-stream/_ladder-input -Force
+python P2/ex5-stream/package_hls.py P2/ex5-stream/_ladder-input --out-dir P2/ex5-stream/hls --segment-time 4
+Remove-Item -LiteralPath P2/ex5-stream/_ladder-input -Recurse -Force
+```
+
+The resulting `P2/ex5-stream/hls/master.m3u8` contains 720p, 480p and 360p only.
+The player is `P2/ex5-stream/player.html`. Serve it over HTTP and open it in a
+browser:
+
+```powershell
+python -m http.server 8000 --directory P2/ex5-stream
+```
+
+Then visit `http://127.0.0.1:8000/player.html`. The player starts at 720p and
+provides a manual selector for 720p, 480p and 360p. Use browser DevTools
+network throttling while selecting the renditions to demonstrate the different
+stream qualities. The playlist and segment verification is documented in
+[the Exercise 5 evidence](ex5-stream/evidence/hls_verification.md).
+
+The current player uses a full-black AMOLED background, a responsive layout,
+a native video control bar, a manual 720p/480p/360p quality selector, a status
+badge, and a telemetry panel beside the video showing active resolution,
+advertised bitrate, estimated bandwidth, buffer length, dropped frames and
+playback time. The video itself has square corners. It also reports fatal HLS
+errors and buffering state. A switch-history log is intentionally not included
+in this version.
+
+## Exercise 6 — Monster API Studio GUI
+
+The Exercise 6 frontend is a separate metadata-first interface at
+`P2/ex6/index.html`. It is styled like the Exercise 5 player, with an AMOLED
+black background, responsive panels, square video output, progress feedback and
+an API status badge. It calls the P2 API directly; it is not a mock interface.
+
+Start the API and serve the frontend from the repository root:
+
+```powershell
+docker compose -f P2/docker-compose.yml up --build -d --wait
+python -m http.server 8003 --directory P2/ex6
+```
+
+Open <http://127.0.0.1:8003/>. The default API URL is
+`http://127.0.0.1:8002`, and can be changed in the interface.
+
+When a video is selected, the GUI immediately calls `POST /video/info` and
+shows container, video, audio, track and frame-type information. The API now
+also returns `available_resolutions`, calculated from the source dimensions.
+Resize choices are therefore predefined, even, aspect-preserving and never
+larger than the source. The ladder preview lists every rendition that will be
+generated before the job starts; the resulting ZIP includes `ladder.json`.
+Metadata inspection is automatic rather than a separate operation. The
+available operations are codec conversion, source-aware ladder generation,
+profile-based resize and chroma subsampling.
+
+The backend rejects odd dimensions, oversized requests and upscaling even if a
+client bypasses the GUI. The existing upload limit is 100 MiB and FFmpeg jobs
+retain their explicit timeouts. YouTube URL ingestion was deliberately left
+out of this implementation and can be considered as a future, separately
+validated feature.
+
+The focused and complete host test suite passed 16 and 84 tests respectively;
+the Compose verification command is:
+
+```powershell
+docker compose -f P2/docker-compose.yml run --rm --no-deps api pytest P2/tests -q --cov=P2/app --cov=P2/services --cov-report=term --cov-fail-under=70
+```
+
 ## Video thumbnails
 
 `POST /video/thumbnail` accepts a multipart video `file`, a non-negative

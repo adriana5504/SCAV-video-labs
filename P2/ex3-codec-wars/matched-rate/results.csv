@@ -1,0 +1,5 @@
+codec,container,encode_time_s,encoder_kbps,measured_kbps,file_size_bytes,file_size_mib,vmaf
+vp8,webm,1.36,872,1021.32,895547,0.854,90.36
+vp9,webm,10.36,349,1009.3,885018,0.844,90.27
+h265,mp4,5.1,1123,1007.1,886507,0.845,94.33
+av1,mp4,28.66,503,1010.25,885506,0.844,95.39

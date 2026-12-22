@@ -285,3 +285,258 @@ docker compose -f P2/docker-compose.yml down
 
 The shared directory check printed `[]`; Compose stopped and removed the P2
 containers and network.
+
+## P2 Exercise 3 - 7-second Codec Wars rerun
+
+> Could you rerun the tests and reencode the BBB (7s) video with the different 4 codecs with the same bitrate. Compare it with the results she obtained.
+>
+> Also, if she missed something, do it you correctly.
+
+### Agent actions
+
+1. Probed `P2/video/BigBuckBunny.mp4` and confirmed 7.000 seconds of video,
+   168 frames at 24 fps. Confirmed the host FFmpeg has `libvmaf`.
+2. Before editing the script, replayed the original method at `--duration 7`.
+   The four file sizes and VMAF scores reproduced the committed table at its
+   reported precision. The encode times differed. FFmpeg printed a
+   non-monotonic DTS warning for the two WebM VMAF runs, whose JSON logs
+   contained 169 scored entries each. The two MP4 logs contained 168.
+3. Updated `codec_wars.py` to align frames by index on this CFR clip before
+   VMAF scoring and check the decoded and scored frame counts. Recorded the
+   duration, source SHA-256, FFmpeg version, commands, actual video packet
+   bitrate and file size in MiB. The charts now use the measured duration.
+4. Added a bitrate-matched mode that adjusts the encoder's setting and
+   records each attempt. The rate is calculated from encoded video packet
+   bytes divided by the verified reference duration. The reported encode
+   time in each result row is the accepted attempt's FFmpeg wall time.
+5. Kept the student's justification in the new `ex3-codec-wars/` folder and
+   retained only the reproducible common-setting and matched-rate evidence
+   there. The historical table is referenced by the comparison report rather
+   than copied into the new result folder.
+
+### Commands and tests
+
+```powershell
+ffmpeg -hide_banner -h filter=libvmaf
+ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,avg_frame_rate,duration,nb_frames -of json P2/video/BigBuckBunny.mp4
+docker compose -f P2/docker-compose.yml up --build -d --wait
+docker compose -f P2/docker-compose.yml run --rm --no-deps api pytest P2/tests -q --cov=P2/app --cov=P2/services --cov-report=term --cov-fail-under=70
+python -u P2/ex3-codec-wars/codec_wars.py P2/video/BigBuckBunny.mp4 --duration 7 --bitrate 1000k --out-dir P2/ex3-codec-wars/common-setting
+python -u P2/ex3-codec-wars/codec_wars.py P2/video/BigBuckBunny.mp4 --duration 7 --bitrate 1000k --match-rate --out-dir P2/ex3-codec-wars/matched-rate
+```
+
+The first replay used the script before the changes; that temporary
+`original-method` folder was removed when the exercise was reorganized.
+The Docker suite returned **76 passed** and **75.38% coverage**, with the
+existing TestClient warning. The two revised runs were executed sequentially
+after the tests. The command log filename changed during the common-setting
+run, so its generated `commands.log` was moved to `commands.txt`.
+
+The [comparison report](ex3-codec-wars/comparison.md) records the historical
+and repeated measurements. At the common setting, the four actual video
+rates ranged from 890.41 to 1,982.37 kb/s. The calibrated rates were
+1,021.32, 1,009.30, 1,007.10, and 1,010.25 kb/s (VP8, VP9, H.265, AV1).
+Both revised runs reported 168 VMAF frames for all four codecs. The agent
+checked both charts. The historical values are preserved in the comparison
+report, and the student's justification remains in `ex3-codec-wars/`.
+
+### Submission choice
+
+The matched-rate run is the primary result for the exercise because it
+compares the codecs at approximately the same *measured* video bitrate. The
+common-setting run is kept as secondary evidence: it passes `-b:v 1000k` to
+all encoders, but the measured rates differ substantially on a seven-second
+clip. The README now labels these roles explicitly. No AI-generated prose was
+added to or edited in the student's Exercise 3 justification; the choice of
+primary table is a methodological note based on the recorded measurements.
+
+## P2 Exercise 4 - Encoding ladder
+
+> Read /AGENTS.md and P2/AGENTS.md, P2/README.md and P2/PROMTPS.md. Implement exercise 4 under P2.
+> Create an endpoint that generates an encoding ladder (e.g. 1080p, 720p, 480p, 360p) with bitrates you choose.
+> Reuse your previous methods (inheritance, composition…), don't repeat code.
+> Justify your ladder: why those resolutions and bitrates?
+> Professor note: Why would a cartoon like BBB need a different ladder than a football match?
+> Success means: endpoint + ladder output + student-written justification.
+
+### Review and verification
+
+The teammate's commit `5695a2fca2734fe50c587cd92701f43241a380b6` added
+`POST /video/ladder` in `P2/app/main.py`, extended the worker and
+`FFmpegUtils.resize_video` with an optional bitrate, and returned the three
+source-native renditions as a ZIP. The composition choice is correct: the ladder calls the
+existing resize operation instead of duplicating FFmpeg commands.
+
+The review found two points. First, `FFmpegUtils.resize_video` had been
+defined twice; the second definition silently replaced the first. It was
+consolidated into one method while preserving both worker and local-fallback
+behavior. Second, BBB is only 1280x720, so an 1080p rendition would be an
+upscale. The ladder was therefore changed to 720p, 480p and 360p only.
+
+The agent added `P2/tests/test_video_ladder.py`, which checks the ZIP members,
+all configured rung dimensions/bitrates, and empty-upload rejection.
+
+```powershell
+docker compose -f P2/docker-compose.yml up --build -d --wait
+curl.exe --fail --max-time 600 -F "file=@P2/video/BigBuckBunny.mp4" -o P2/ex4/encoding_ladder.zip -w "HTTP %{http_code}; bytes %{size_download}\n" http://127.0.0.1:8002/video/ladder
+docker compose -f P2/docker-compose.yml run --rm --no-deps api pytest P2/tests/test_video_ladder.py -q
+docker compose -f P2/docker-compose.yml run --rm --no-deps api pytest P2/tests -q --cov=P2/app --cov=P2/services --cov-report=term --cov-fail-under=70
+```
+
+Observed: HTTP 200 and a 3,563,559-byte three-rung ZIP containing three
+7-second MP4s;
+the focused test passed 3 tests; the full suite passed **79 tests** with
+**78.79%** coverage and one existing TestClient deprecation warning. FFprobe
+confirmed 1280x720, 854x480 and 640x360 H.264 renditions at 24 fps.
+The detailed measurements are in `P2/ex4/evidence/ladder_results.md`.
+
+An initial host-side `python -m pytest P2/tests -q` run was not used as the
+final result: Windows returned temporary-directory permission errors while
+the FFmpeg subprocesses were running. Rebuilding and running the same tests
+inside the Compose API container completed successfully.
+
+After the student-requested change removing the upscale, Docker was rebuilt
+and the live endpoint was called again. The final response was HTTP 200 with
+a 3,563,559-byte ZIP containing exactly `bbb_720p.mp4`, `bbb_480p.mp4` and
+`bbb_360p.mp4`. The focused ladder tests passed **3 tests**, and the final
+full Docker suite passed **79 tests** with **78.79%** coverage.
+
+## P2 Exercise 5 - Stream it as HLS
+
+> Review commit `047af97fa421f9dcd52a1d0bc78d9d1babc37aae` for Exercise 5 and redo the HLS packaging using only the 720p, 480p and 360p resolutions. Do not reintroduce 1080p.
+
+### Agent actions and review
+
+The teammate's commit used a sensible HLS structure: one `master.m3u8`, one
+media playlist per rendition, two `.ts` segments per playlist, and an hls.js
+player with a quality selector. However, `package_hls.py` still listed 1080p
+and the committed output contained a `hls/1080p/` directory. The agent removed
+that rung, added an explicit FFmpeg timeout, `-nostdin`, VOD playlist metadata
+and independent-segment flags, deleted the old 1080p output, and repackaged the
+current Exercise 4 ZIP.
+
+### Commands and observed result
+
+```powershell
+Expand-Archive -LiteralPath P2/ex4/encoding_ladder.zip -DestinationPath P2/ex5-stream/_ladder-input -Force
+python P2/ex5-stream/package_hls.py P2/ex5-stream/_ladder-input --out-dir P2/ex5-stream/hls --segment-time 4
+python -m http.server 8000 --directory P2/ex5-stream
+```
+
+The master playlist now references exactly `720p/index.m3u8`,
+`480p/index.m3u8` and `360p/index.m3u8`. Each media playlist is VOD with two
+segments and `#EXT-X-INDEPENDENT-SEGMENTS`. FFprobe confirmed six H.264 TS
+segments at 1280x720, 854x480 and 640x360, all at 24 fps. The player loads
+`hls/master.m3u8` through hls.js and lets the user choose 720p, 480p or 360p
+manually, starting at 720p. The full playlist and segment evidence is in
+`P2/ex5-stream/evidence/hls_verification.md`.
+
+No 1080p playlist, segment or master-playlist entry remains. A browser screen
+recording/GIF still has to be captured manually by opening
+`http://127.0.0.1:8000/player.html` and using the selector or DevTools network
+throttling; this environment did not have a browser automation tool, so no
+recording is claimed here.
+
+### Player improvements
+
+> Improve the video player. Implement all the proposed improvements except the switch-history improvement. Use a full-black AMOLED background.
+
+The player was upgraded in `P2/ex5-stream/player.html` with an AMOLED-black
+responsive layout, a manual 720p/480p/360p selector that starts at 720p,
+telemetry placed to the right of the video on wide screens, square video
+corners, telemetry for resolution, advertised bitrate, estimated bandwidth,
+buffered seconds, dropped frames and playback time, plus buffering and fatal
+HLS error feedback. Accessibility labels and focus styles were added for the
+controls. The separate Available qualities section, quality cards, and
+switch-history logging were intentionally omitted.
+
+### Final player layout adjustment
+
+> Remove the Available qualities section and the Auto option. Put stream
+> telemetry to the right of the video and do not round the video corners.
+
+The selector now contains only the three real HLS renditions. The telemetry
+panel is the second column beside the video on wide screens and moves below it
+on narrow screens. The video shell uses square corners while the surrounding
+telemetry panel remains visually grouped. Node syntax and static HTTP checks
+were rerun after this adjustment.
+
+Verification: the embedded JavaScript passed a Node syntax check, and a static
+server returned HTTP 200 for both `player.html` and `hls/master.m3u8` after the
+folder rename to `P2/ex5-stream`.
+
+## P2 Exercise 6 - Monster API Studio GUI
+
+> Based on the changes and visual style of the new Exercise 5 video player,
+> change the Monster API Studio in `P2/ex6/index.html`. After a video is
+> uploaded, show only resolution options that are no larger than the source,
+> including 1080p, 2K/1440p or 4K when the source supports them. Inspect the
+> uploaded video's specifications, video details, audio data and codec
+> information automatically. Make the encoding ladder source-aware and show
+> which resolutions it will output. Replace arbitrary resize fields with
+> predefined valid profiles, including vertical-video handling. Perform
+> metadata inspection directly on upload. Do all these improvements, but do
+> not implement YouTube links yet.
+
+### Agent actions and manual review
+
+The original page was a basic two-card form. It called `/video/info` only when
+the user selected that operation, allowed arbitrary width and height values,
+and displayed a stale `1080p->360p` ladder label. The implementation was
+changed in four parts:
+
+1. `P2/ex6/index.html` was redesigned around the Exercise 5 visual language:
+   AMOLED-black responsive panels, upload-first metadata inspection, a result
+   player/download area, stream/track summaries, ladder preview, progress
+   feedback and API/error status.
+2. `P2/services/ffmpeg_utils.py` and `P2/ffmpeg/server.py` now request and
+   preserve dimensions, sample aspect ratio, audio channels/layout/sample
+   rate, container duration/size/bitrate and per-track details from FFprobe.
+3. `P2/app/main.py` now derives 2160p/1440p/1080p/720p/480p/360p profiles
+   from the input's shorter dimension, preserves aspect ratio, rejects odd or
+   oversized resize requests and rejects upscaling. `/video/info` returns the
+   calculated `available_resolutions`; `/video/ladder` uses the same source-
+   aware profiles and adds `ladder.json` to the ZIP.
+4. The tests were updated for the richer metadata contract and added coverage
+   for upscaling/odd-dimension rejection and the dynamic ladder manifest.
+
+No YouTube downloader or URL endpoint was added. That remains future work
+because it would require URL allowlisting, SSRF protection, download limits,
+timeouts, cleanup and a maintained downloader dependency.
+
+### Verification
+
+```powershell
+python -m py_compile P2/app/main.py P2/services/ffmpeg_utils.py P2/ffmpeg/server.py
+node -e "const fs=require('fs'); const html=fs.readFileSync('P2/ex6/index.html','utf8'); const a=html.indexOf('<script>')+8,b=html.indexOf('</script>'); new Function(html.slice(a,b)); console.log('Exercise 6 JavaScript syntax OK')"
+python -m pytest P2/tests/test_video_info.py P2/tests/test_video.py P2/tests/test_video_ladder.py -q
+python -m pytest P2/tests -q
+docker compose -f P2/docker-compose.yml up --build -d --wait
+curl.exe --fail -sS -F "file=@P2/video/BigBuckBunny.mp4" http://127.0.0.1:8002/video/info
+curl.exe --fail -sS -F "file=@P2/video/BigBuckBunny.mp4" -F "width=640" -F "height=360" http://127.0.0.1:8002/video/resize -o P2/ex6/resize-result.mp4
+curl.exe --fail -sS -F "file=@P2/video/BigBuckBunny.mp4" http://127.0.0.1:8002/video/ladder -o P2/ex6/ladder-result.zip
+```
+
+Observed: JavaScript syntax passed; the focused suite passed **16 tests** and
+the full host suite passed **84 tests**. The live `/video/info` response for
+the supplied 1280x720 BBB reported H.264 High level 31, yuv420p, 24 fps, AAC
+stereo audio at 44.1 kHz, and available profiles 720p/480p/360p. The live
+resize endpoint returned a 413,555-byte 640x360 MP4. The live ladder endpoint
+returned a ZIP containing `bbb_720p.mp4`, `bbb_480p.mp4`, `bbb_360p.mp4` and
+`ladder.json`. The frontend JavaScript was not browser-automated in this
+environment; the documented HTTP/API checks and syntax validation are the
+available proof.
+
+## Browser tab icon
+
+The supplied `P2/app/play-icon.png` was copied beside both browser pages as
+`P2/ex6/play-icon.png` and `P2/ex5-stream/play-icon.png`. Each page references
+its local copy, so it works even when the exercise folder is served directly:
+
+```powershell
+python -m http.server 8003 --directory P2/ex6
+```
+
+Use `http://127.0.0.1:8003/` for the GUI. For the HLS player, run
+`python -m http.server 8000 --directory P2/ex5-stream` and open
+`http://127.0.0.1:8000/player.html`.

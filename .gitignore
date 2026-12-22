@@ -45,6 +45,9 @@ S2/.pytest_cache/
 S2/ex2-resolution/*.mp4
 S2/ex3-chroma/*.mp4
 
+# Generated archives
+*.zip
+
 # Local Docker/runtime files
 *.log
 docker-data/

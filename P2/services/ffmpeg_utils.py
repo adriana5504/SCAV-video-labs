@@ -28,7 +28,12 @@ def _fraction_to_float(value):
 
 
 def normalize_video_probe(probe):
-    """Return the selected container, video, audio, and frame fields."""
+    """Return useful container, stream, and frame metadata from ffprobe JSON.
+
+    The original S2 response shape is preserved for the fields it exposed.
+    Additional fields are included when ffprobe supplied them so older callers
+    that use small mocked probes continue to work.
+    """
     streams = probe.get("streams", [])
     video_stream = next((stream for stream in streams if stream.get("codec_type") == "video"), {})
     audio_stream = next((stream for stream in streams if stream.get("codec_type") == "audio"), {})
@@ -50,11 +55,13 @@ def normalize_video_probe(probe):
         except (TypeError, ValueError):
             return None
 
-    return {
-        "container": {
-            "format_name": probe.get("format", {}).get("format_name"),
-        },
-        "video": {
+    container = {"format_name": probe.get("format", {}).get("format_name")}
+    format_data = probe.get("format", {})
+    for key in ("duration", "size", "bit_rate"):
+        if format_data.get(key) is not None:
+            container[key] = as_float(format_data[key]) if key == "duration" else as_int(format_data[key])
+
+    video = {
             "codec_name": video_stream.get("codec_name"),
             "profile": video_stream.get("profile"),
             "level": as_int(video_stream.get("level")),
@@ -64,13 +71,49 @@ def normalize_video_probe(probe):
             "duration": as_float(video_stream.get("duration")),
             "bit_rate": as_int(video_stream.get("bit_rate")),
             "fps": _fraction_to_float(video_stream.get("avg_frame_rate")),
-        },
-        "audio": {
-            "codec_name": audio_stream.get("codec_name"),
-        },
+    }
+    for key in ("width", "height", "sample_aspect_ratio", "nb_frames"):
+        if video_stream.get(key) is not None:
+            video[key] = as_int(video_stream[key]) if key in {"width", "height", "nb_frames"} else video_stream[key]
+
+    audio = {"codec_name": audio_stream.get("codec_name")}
+    for key in ("channels", "channel_layout", "sample_rate", "profile", "bit_rate", "duration"):
+        if audio_stream.get(key) is not None:
+            if key in {"channels", "sample_rate", "bit_rate"}:
+                audio[key] = as_int(audio_stream[key])
+            elif key == "duration":
+                audio[key] = as_float(audio_stream[key])
+            else:
+                audio[key] = audio_stream[key]
+
+    tracks = []
+    for stream in streams:
+        track = {
+            "index": stream.get("index"),
+            "type": stream.get("codec_type"),
+            "codec_name": stream.get("codec_name"),
+            "profile": stream.get("profile"),
+            "bit_rate": as_int(stream.get("bit_rate")),
+            "duration": as_float(stream.get("duration")),
+        }
+        if stream.get("codec_type") == "video":
+            track.update({"width": as_int(stream.get("width")), "height": as_int(stream.get("height"))})
+        if stream.get("codec_type") == "audio":
+            track.update({
+                "channels": as_int(stream.get("channels")),
+                "channel_layout": stream.get("channel_layout"),
+                "sample_rate": as_int(stream.get("sample_rate")),
+            })
+        tracks.append(track)
+
+    return {
+        "container": container,
+        "video": video,
+        "audio": audio,
         "frames": {
             "pict_type": frame_types,
         },
+        "tracks": tracks,
     }
 
 
@@ -124,15 +167,24 @@ class FFmpegUtils:
         return str(output_path)
 
 
-    def resize_video(self, input_path: Path, width: int, height: int, output_path: Path, video_bitrate: str | None = None):
-        """Resize a video while copying its audio through the FFmpeg worker."""
+    def resize_video(
+        self,
+        input_path: Path,
+        width: int,
+        height: int,
+        output_path: Path,
+        video_bitrate: str | None = None,
+    ):
+        """Resize a video, optionally applying a target video bitrate."""
         payload = {
             "input_path": str(input_path),
-            "width": width,
-            "height": height,
+            "width": int(width),
+            "height": int(height),
             "output_path": str(output_path),
-            "video_bitrate": video_bitrate,
         }
+        if video_bitrate is not None:
+            payload["video_bitrate"] = video_bitrate
+
         if self.service_url:
             response = httpx.post(
                 f"{self.service_url}/video/resize",
@@ -142,12 +194,25 @@ class FFmpegUtils:
             response.raise_for_status()
             return str(output_path)
 
+        if video_bitrate:
+            rate_control = [
+                "-b:v", video_bitrate,
+                "-maxrate", video_bitrate,
+                "-bufsize", (
+                    f"{int(video_bitrate[:-1]) * 2}{video_bitrate[-1]}"
+                    if video_bitrate[-1].lower() in ("k", "m")
+                    else video_bitrate
+                ),
+            ]
+        else:
+            rate_control = ["-crf", "23"]
+
         subprocess.run(
             [
                 "ffmpeg", "-y", "-i", str(input_path),
                 "-map", "0:v:0", "-map", "0:a?",
                 "-vf", f"scale={int(width)}:{int(height)}",
-                "-c:v", "libx264", "-preset", "fast", "-crf", "23",
+                "-c:v", "libx264", "-preset", "fast", *rate_control,
                 "-pix_fmt", "yuv420p", "-c:a", "copy",
                 "-movflags", "+faststart", str(output_path),
             ],
@@ -155,53 +220,6 @@ class FFmpegUtils:
             timeout=VIDEO_FFMPEG_TIMEOUT_SECONDS,
         )
         return str(output_path)
-    def resize_video(self,input_path: Path,width: int,height: int,output_path: Path,video_bitrate: str | None = None,
-        ):
-            """Resize a video while copying its audio through the FFmpeg worker."""
-            payload = {
-                "input_path": str(input_path),
-                "width": width,
-                "height": height,
-                "output_path": str(output_path),
-            }
-            if video_bitrate is not None:
-                payload["video_bitrate"] = video_bitrate
-
-            if self.service_url:
-                response = httpx.post(
-                    f"{self.service_url}/video/resize",
-                    json=payload,
-                    timeout=VIDEO_FFMPEG_TIMEOUT_SECONDS,
-                )
-                response.raise_for_status()
-                return str(output_path)
-
-            if video_bitrate:
-                rate_control = [
-                    "-b:v", video_bitrate,
-                    "-maxrate", video_bitrate,
-                    "-bufsize", (
-                        f"{int(video_bitrate[:-1]) * 2}{video_bitrate[-1]}"
-                        if video_bitrate[-1].lower() in ("k", "m")
-                        else video_bitrate
-                    ),
-                ]
-            else:
-                rate_control = ["-crf", "23"]
-
-            subprocess.run(
-                [
-                    "ffmpeg", "-y", "-i", str(input_path),
-                    "-map", "0:v:0", "-map", "0:a?",
-                    "-vf", f"scale={int(width)}:{int(height)}",
-                    "-c:v", "libx264", "-preset", "fast", *rate_control,
-                    "-pix_fmt", "yuv420p", "-c:a", "copy",
-                    "-movflags", "+faststart", str(output_path),
-                ],
-                check=True,
-                timeout=VIDEO_FFMPEG_TIMEOUT_SECONDS,
-            )
-            return str(output_path)
 
     def chroma_subsampling_video(self, input_path, mode, output_path):
         """Re-encode a video with the requested YUV chroma subsampling."""
@@ -244,9 +262,11 @@ class FFmpegUtils:
     def probe_video_info(self, input_path):
         """Read and normalize video metadata with ffprobe JSON output."""
         entries = (
-            "format=format_name:"
-            "stream=codec_type,codec_name,profile,level,display_aspect_ratio,"
-            "pix_fmt,color_space,duration,bit_rate,avg_frame_rate:"
+            "format=format_name,duration,size,bit_rate:"
+            "stream=index,codec_type,codec_name,profile,level,width,height,"
+            "display_aspect_ratio,sample_aspect_ratio,pix_fmt,color_space,"
+            "duration,bit_rate,avg_frame_rate,nb_frames,channels,channel_layout,"
+            "sample_rate:"
             "frame=pict_type"
         )
         if self.service_url:

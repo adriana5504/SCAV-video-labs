@@ -1,0 +1,45 @@
+{
+  "input": "P2\\video\\BigBuckBunny.mp4",
+  "source_sha256": "6e76472e98c5bf47a8d845ebcd3f83eacaab73d9174fc3d775ddc6e07c6bcb0b",
+  "ffmpeg": "ffmpeg version 9.0.2-full_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers",
+  "reference_video": {
+    "codec_name": "h264",
+    "width": 1280,
+    "height": 720,
+    "avg_frame_rate": "24/1",
+    "duration": "7.000000",
+    "nb_read_frames": "168"
+  },
+  "target_kbps": 1000,
+  "match_rate_tolerance": null,
+  "attempts": {
+    "vp8": [
+      {
+        "encoder_kbps": 1000,
+        "measured_kbps": 1187.5234285714287,
+        "seconds": 1.4975413999636658
+      }
+    ],
+    "vp9": [
+      {
+        "encoder_kbps": 1000,
+        "measured_kbps": 1982.3702857142857,
+        "seconds": 9.858931399998255
+      }
+    ],
+    "h265": [
+      {
+        "encoder_kbps": 1000,
+        "measured_kbps": 890.408,
+        "seconds": 3.6473759999498725
+      }
+    ],
+    "av1": [
+      {
+        "encoder_kbps": 1000,
+        "measured_kbps": 1853.2868571428571,
+        "seconds": 36.72189399995841
+      }
+    ]
+  }
+}

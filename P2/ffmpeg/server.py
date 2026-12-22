@@ -60,7 +60,7 @@ def resize_video(input_path: Path, width: int, height: int, output_path: Path, v
         rate_control = ["-crf", "23"]
 
     subprocess.run(
-[
+        [
             "ffmpeg", "-y", "-i", str(input_path),
             "-map", "0:v:0", "-map", "0:a?",
             "-vf", f"scale={width}:{height}",
@@ -102,9 +102,11 @@ def chroma_subsampling_video(input_path: Path, mode: str, output_path: Path):
 def probe_video_info(input_path: Path):
     """Run ffprobe and return JSON containing stream and frame metadata."""
     entries = (
-        "format=format_name:"
-        "stream=codec_type,codec_name,profile,level,display_aspect_ratio,"
-        "pix_fmt,color_space,duration,bit_rate,avg_frame_rate:"
+        "format=format_name,duration,size,bit_rate:"
+        "stream=index,codec_type,codec_name,profile,level,width,height,"
+        "display_aspect_ratio,sample_aspect_ratio,pix_fmt,color_space,"
+        "duration,bit_rate,avg_frame_rate,nb_frames,channels,channel_layout,"
+        "sample_rate:"
         "frame=pict_type"
     )
     result = subprocess.run(
@@ -460,8 +462,8 @@ class FFmpegHandler(BaseHTTPRequestHandler):
             elif self.path == "/video/resize":
                 width = int(data["width"])
                 height = int(data["height"])
-                if width <= 0 or height <= 0 or width * height > 20_000_000:
-                    self._send_json(400, {"detail": "Invalid video dimensions"})
+                if width <= 0 or height <= 0 or width % 2 or height % 2 or width * height > 20_000_000:
+                    self._send_json(400, {"detail": "Video dimensions must be positive even numbers within the limit"})
                     return
                 input_path = shared_path(data["input_path"], "input_path")
                 output_path = shared_path(data["output_path"], "output_path")

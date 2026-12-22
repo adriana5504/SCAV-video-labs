@@ -7,6 +7,10 @@ from P2.services.ffmpeg_utils import FFmpegUtils
 client = TestClient(app)
 
 
+def fake_source_probe(self, input_path):
+    return {"video": {"width": 1280, "height": 720}}
+
+
 def test_video_resize_returns_mp4(monkeypatch):
     calls = []
 
@@ -16,6 +20,7 @@ def test_video_resize_returns_mp4(monkeypatch):
         return str(output_path)
 
     monkeypatch.setattr(FFmpegUtils, "resize_video", fake_resize_video)
+    monkeypatch.setattr(FFmpegUtils, "probe_video_info", fake_source_probe)
     response = client.post(
         "/video/resize",
         files={"file": ("bbb_20s.mp4", b"input-video", "video/mp4")},
@@ -28,11 +33,32 @@ def test_video_resize_returns_mp4(monkeypatch):
     assert calls[0][1:3] == (640, 360)
 
 
-def test_video_resize_rejects_resolution_above_limit():
+def test_video_resize_rejects_resolution_above_limit(monkeypatch):
+    monkeypatch.setattr(FFmpegUtils, "probe_video_info", fake_source_probe)
     response = client.post(
         "/video/resize",
         files={"file": ("bbb.mp4", b"input-video", "video/mp4")},
         data={"width": "5000", "height": "5000"},
+    )
+    assert response.status_code == 400
+
+
+def test_video_resize_rejects_upscaling(monkeypatch):
+    monkeypatch.setattr(FFmpegUtils, "probe_video_info", fake_source_probe)
+    response = client.post(
+        "/video/resize",
+        files={"file": ("bbb.mp4", b"input-video", "video/mp4")},
+        data={"width": "1920", "height": "1080"},
+    )
+    assert response.status_code == 400
+
+
+def test_video_resize_rejects_odd_dimensions(monkeypatch):
+    monkeypatch.setattr(FFmpegUtils, "probe_video_info", fake_source_probe)
+    response = client.post(
+        "/video/resize",
+        files={"file": ("bbb.mp4", b"input-video", "video/mp4")},
+        data={"width": "639", "height": "359"},
     )
     assert response.status_code == 400
 
