@@ -284,6 +284,15 @@ prompt and verification log are in
 | Docker test coverage | 80% | 81% |
 | Tests | 84 passed | 84 passed |
 
+## Exercise 9 — Evaluate your agent
+
+[`ex9-agent-evaluation/AI_EVALUATION.md`](ex9-agent-evaluation/AI_EVALUATION.md)
+evaluates the documented agent work from Exercises 1–8. It counts the
+meaningful implementation/verification cycles and uses concrete evidence from
+commits, failed commands, test output, FFprobe/HLS checks and the Exercise 7
+review. It records both successful decisions and mistakes that required human
+correction.
+
 ## Video thumbnails
 
 `POST /video/thumbnail` accepts a multipart video `file`, a non-negative

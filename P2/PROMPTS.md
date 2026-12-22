@@ -660,6 +660,11 @@ working and a larger endpoint change would make the exercise harder to verify.
 
 ### Failed attempts and manual corrections
 
+- The first helper extraction reduced repeated request blocks but produced a
+  working-tree diff of 61 insertions and 56 deletions, so it increased the
+  implementation by five lines and did not satisfy the exercise's reduction
+  goal. I did not keep that intermediate version; I added the payload helpers
+  and reran the metrics before recording the final diff.
 - `npx cloc` initially failed because the Windows environment had no Perl
   executable. I used the `aldanial/cloc:latest` container with the repository
   mounted read-only instead.
@@ -695,3 +700,32 @@ The metrics table and raw command summaries are in
 [`P2/ex8-ai-refactor/README.md`](ex8-ai-refactor/README.md), with the cloc and
 Radon records in `metrics-before.txt` and `metrics-after.txt`. The
 implementation-only diff statistic is in `git-diff-stat.txt`.
+
+## P2 Exercise 9 - Evaluate your agent
+
+### Prompt used
+
+```text
+Read /AGENTS.md and P2/PROMPTS.md. Create P2/ex9-agent-evaluation/AI_EVALUATION.md for Exercise 9.
+
+Exercise instruction:
+Evaluate your agent. How many iterations did it need? Which bugs did it introduce? When did it lie or get lost? Give concrete examples with commits or screenshots: where it shined and where it failed.
+
+Deliver AI_EVALUATION.md with real cases. Do not write generic praise or complaints. Review the existing P2 prompt log, commits, test results and exercise evidence before writing it.
+```
+
+### Review performed
+
+I reviewed the complete P2 prompt log, the exercise evidence folders and the
+Git history. The evaluation counts **18 documented implementation or
+verification cycles** across Exercises 1–8. It does not count every chat
+message. The cases include the 720p-upscale ladder, the stale 1080p HLS output,
+the thumbnail test importing a package absent from the API image, the VMAF
+frame-count mismatch, the Exercise 7 contrast defect, and the first Exercise 8
+refactor that increased rather than reduced the line count.
+
+The final evaluation is in
+[`P2/ex9-agent-evaluation/AI_EVALUATION.md`](ex9-agent-evaluation/AI_EVALUATION.md).
+It distinguishes agent mistakes from environment failures, links each case to
+commits or recorded command output, and records the human verification rules
+used for the next exercises. No implementation code was changed for Exercise 9.
