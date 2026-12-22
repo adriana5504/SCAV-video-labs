@@ -1,0 +1,14 @@
+Looking at the image and results, AV1 achieves the best visual quality with a VMAF score of 96.72,
+but it is by far the slowest, taking 26.2s to encode a 20-second clip—slower than real-time
+and roughly 9 times slower than H.265 (2.9s). 
+
+Even though all codecs used the same 1000k target bitrate, file sizes are different because
+each encoder handles a single pass differently:
+H.265 is the most balanced option with the smallest file (0.75 MB),
+fast encoding (2.9s), and strong quality (93.73), while VP9 produced the largest
+file (1.66 MB) in 7.0s for nearly the same quality (93.52),
+and VP8 was the fastest (1.1s, 0.99 MB) but had the lowest quality (90.33).
+Therefore, AV1 is only worth it when a video is encoded once and watched many times
+(like YouTube, Netflix, or long-term archiving), where the long wait time doesn't matter
+and the extra quality is valuable; for live streaming, video calls, or everyday quick exports,
+it is too slow without special hardware, making H.265 the better choice in average.
