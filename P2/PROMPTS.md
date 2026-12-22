@@ -540,3 +540,41 @@ python -m http.server 8003 --directory P2/ex6
 Use `http://127.0.0.1:8003/` for the GUI. For the HLS player, run
 `python -m http.server 8000 --directory P2/ex5-stream` and open
 `http://127.0.0.1:8000/player.html`.
+
+## P2 Exercise 7 - AI pipeline
+
+### Issue and implementation prompt
+
+GitHub issue: <https://github.com/adriana5504/SCAV-video-labs/issues/3>
+
+Branch: `feature/3-dark-light-theme`
+
+```text
+Implement GitHub issue #3 on the feature/3-dark-light-theme branch (do it inside P2/ex7-ai-pipeline).
+```
+
+### Agent actions
+
+The implementation was placed in `P2/ex7-ai-pipeline/index.html` as a
+standalone copy of the Exercise 6 client, with `play-icon.png` copied beside
+it. The existing Exercise 6 page and API routes were not changed. The new
+client adds a theme button, system preference detection, dark-mode fallback,
+`localStorage` persistence under `monster-api-theme`, a no-flash head script,
+and light-theme variables for panels, controls, errors and result output.
+
+The first implementation was manually reviewed for contrast and responsive
+layout. Error and notice colours were also converted to theme variables so
+they remain readable in light mode. You must still push this branch, open the
+Pull Request, request Copilot's review, read its comments, and record the
+human merge/reject decision here before the exercise is complete.
+
+### Verification
+
+```powershell
+node -e "const fs=require('fs'); const html=fs.readFileSync('P2/ex7-ai-pipeline/index.html','utf8'); const a=html.indexOf('<script>')+8,b=html.indexOf('</script>'); if(a<8||b<0) throw Error('script missing'); new Function(html.slice(a,b)); if(!html.includes('localStorage')||!html.includes('themeToggle')) throw Error('theme feature incomplete'); console.log('Exercise 7 JavaScript and theme checks OK')"
+python -m http.server 8003 --directory P2/ex7-ai-pipeline
+```
+
+The JavaScript/theme check passed. A browser interaction check should confirm
+that the toggle changes themes without reload and that a reload restores the
+saved choice. The Copilot review and final human decision are pending the PR.
