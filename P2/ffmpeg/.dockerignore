@@ -1,0 +1,4 @@
+# This is a separate build context from the P2 API image.
+**
+!Dockerfile
+!server.py

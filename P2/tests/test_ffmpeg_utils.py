@@ -1,0 +1,33 @@
+import pytest
+
+from P2.services import pec
+
+
+@pytest.fixture
+def codec():
+    return pec()
+
+
+def test_resize_invokes_ffmpeg(codec, monkeypatch):
+    calls = []
+    codec.service_url = None
+
+    monkeypatch.setattr(
+        "P2.services.ffmpeg_utils.subprocess.run",
+        lambda args, **kw: calls.append((args, kw))
+    )
+
+    result = codec.resize("in.png", 320, 240, "out.png")
+
+    # Check that FFmpeg is executed
+    assert calls[0][0][0] == "ffmpeg"
+
+    # Check that the resizing dimensions are correct
+    assert "scale=320:240" in calls[0][0]
+
+    # Check that errors are detected
+    assert calls[0][1].get("check") is True
+    assert calls[0][1].get("timeout") == 30
+
+    # Check that the correct output path is returned
+    assert result == "out.png"
