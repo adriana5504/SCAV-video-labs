@@ -628,3 +628,70 @@ control with these local assets. CSS masking applies the current theme accent
 to the icons, and the buttons retain accessible labels, titles, and
 `aria-pressed` states. The README and `HUMAN_REVIEW.md` document this manual
 refinement; no external icon library was added.
+
+## P2 Exercise 8 - Refactor with AI
+
+### Prompt used
+
+```text
+Read /AGENTS.md and P2/AGENTS.md, P2/README.md and P2/PROMPTS.md. Implement exercise 8 under P2.
+
+Exercise instruction:
+Use AI to reduce and improve the code. Measure before and after: lines of code (cloc), test coverage, and complexity (radon).
+Deliver: git diff --stat plus a metrics table.
+Professor note: fewer lines is not always better; check that coverage did not drop.
+
+Keep the existing API behavior and public method names unchanged. Do not overcomplicate a working project. Choose a small, low-risk refactor, review the diff, run focused tests and the full Docker test suite, and save the diff-stat and metrics evidence in P2/ex8-ai-refactor. Report the exact commands, observed results, caveats, and changed files.
+```
+
+### Agent analysis and change
+
+The agent inspected the duplicated worker calls in
+`P2/services/ffmpeg_utils.py` and chose a focused service-only refactor. The
+same `httpx.post` setup was repeated in the worker branches of resize, chroma,
+metadata, packaging, tracks, macroblocks, conversion, thumbnail and histogram
+methods. The refactor added `_worker_post`, `_post_worker`, `_post_input` and
+`_post_output` helpers and routed those existing branches through them. Public
+method names, URLs, payload keys, timeouts, local FFmpeg fallbacks and return
+values were preserved.
+
+I rejected a broader rewrite of `app/main.py` because the API was already
+working and a larger endpoint change would make the exercise harder to verify.
+
+### Failed attempts and manual corrections
+
+- `npx cloc` initially failed because the Windows environment had no Perl
+  executable. I used the `aldanial/cloc:latest` container with the repository
+  mounted read-only instead.
+- The first host `pip install radon` attempt could not access the package
+  index. After permission was granted, Radon 6.0.1 was installed for the
+  measurement only; it was not added to P2 runtime requirements.
+- Host pytest was blocked by Windows `PermissionError` failures while pytest
+  created and removed temporary directories. The reproducible measurements
+  therefore use the Docker Compose test command.
+
+### Verification
+
+Focused verification:
+
+```powershell
+python -m py_compile P2/services/ffmpeg_utils.py
+python -m pytest P2/tests/test_ffmpeg_utils.py P2/tests/test_video.py::test_resize_video_backend_builds_safe_ffmpeg_command P2/tests/test_video_chroma.py::test_video_chroma_backend_uses_requested_pixel_format P2/tests/test_video_ladder.py::test_resize_video_backend_applies_optional_bitrate P2/tests/test_video_info.py::test_probe_video_info_builds_ffprobe_json_command -q
+```
+
+Result: **5 passed**.
+
+Full verification:
+
+```powershell
+docker compose -f P2/docker-compose.yml up --build -d --wait
+docker compose -f P2/docker-compose.yml run --rm --no-deps api pytest P2/tests -q --cov=P2/app --cov=P2/services --cov-report=term-missing
+```
+
+Result: **84 passed**, **81%** total coverage. The baseline run before the
+change was **84 passed** and **80%** coverage.
+
+The metrics table and raw command summaries are in
+[`P2/ex8-ai-refactor/README.md`](ex8-ai-refactor/README.md), with the cloc and
+Radon records in `metrics-before.txt` and `metrics-after.txt`. The
+implementation-only diff statistic is in `git-diff-stat.txt`.

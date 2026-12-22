@@ -13,6 +13,16 @@ VIDEO_MV_TIMEOUT_SECONDS = 300
 VIDEO_THUMBNAIL_TIMEOUT_SECONDS = 60
 
 
+def _worker_post(service_url, endpoint, payload, timeout):
+    response = httpx.post(
+        f"{service_url}/{endpoint.lstrip('/')}",
+        json=payload,
+        timeout=timeout,
+    )
+    response.raise_for_status()
+    return response
+
+
 def _fraction_to_float(value):
     if value in (None, "", "0/0"):
         return None
@@ -134,21 +144,21 @@ class FFmpegUtils:
         # When running with docker-compose, this points to http://ffmpeg:8001
         self.service_url = os.getenv("FFMPEG_SERVICE_URL")
 
+    def _post_worker(self, endpoint, payload, timeout):
+        return _worker_post(self.service_url, endpoint, payload, timeout)
+
+    def _post_input(self, endpoint, input_path, timeout, **fields):
+        return self._post_worker(endpoint, {"input_path": str(input_path), **fields}, timeout)
+
+    def _post_output(self, endpoint, input_path, output_path, timeout, **fields):
+        payload = {"input_path": str(input_path), **fields, "output_path": str(output_path)}
+        return self._post_worker(endpoint, payload, timeout)
+
     # (Exercise 4)
     # Chat suggested us to change our previous implementation to this:
     def resize(self, input_path, width, height, output_path):
         if self.service_url:
-            response = httpx.post(
-                f"{self.service_url}/resize",
-                json={
-                    "input_path": str(input_path),
-                    "width": width,
-                    "height": height,
-                    "output_path": str(output_path),
-                },
-                timeout=30.0,
-            )
-            response.raise_for_status()
+            self._post_output("resize", input_path, output_path, 30.0, width=width, height=height)
             return str(output_path)
 
         subprocess.run(
@@ -186,12 +196,7 @@ class FFmpegUtils:
             payload["video_bitrate"] = video_bitrate
 
         if self.service_url:
-            response = httpx.post(
-                f"{self.service_url}/video/resize",
-                json=payload,
-                timeout=VIDEO_FFMPEG_TIMEOUT_SECONDS,
-            )
-            response.raise_for_status()
+            self._post_worker("video/resize", payload, VIDEO_FFMPEG_TIMEOUT_SECONDS)
             return str(output_path)
 
         if video_bitrate:
@@ -233,16 +238,7 @@ class FFmpegUtils:
         pixel_format = formats[mode]
 
         if self.service_url:
-            response = httpx.post(
-                f"{self.service_url}/video/chroma",
-                json={
-                    "input_path": str(input_path),
-                    "mode": mode,
-                    "output_path": str(output_path),
-                },
-                timeout=VIDEO_FFMPEG_TIMEOUT_SECONDS,
-            )
-            response.raise_for_status()
+            self._post_output("video/chroma", input_path, output_path, VIDEO_FFMPEG_TIMEOUT_SECONDS, mode=mode)
             return str(output_path)
 
         subprocess.run(
@@ -270,13 +266,9 @@ class FFmpegUtils:
             "frame=pict_type"
         )
         if self.service_url:
-            response = httpx.post(
-                f"{self.service_url}/video/info",
-                json={"input_path": str(input_path)},
-                timeout=VIDEO_INFO_TIMEOUT_SECONDS,
+            return normalize_video_probe(
+                self._post_input("video/info", input_path, VIDEO_INFO_TIMEOUT_SECONDS).json()
             )
-            response.raise_for_status()
-            return normalize_video_probe(response.json())
 
         probe = subprocess.run(
             [
@@ -294,15 +286,7 @@ class FFmpegUtils:
     def package_video_audio_tracks(self, input_path, output_path):
         """Create one MP4 containing the video and three encoded audio tracks."""
         if self.service_url:
-            response = httpx.post(
-                f"{self.service_url}/video/package",
-                json={
-                    "input_path": str(input_path),
-                    "output_path": str(output_path),
-                },
-                timeout=VIDEO_PACKAGE_TIMEOUT_SECONDS,
-            )
-            response.raise_for_status()
+            self._post_output("video/package", input_path, output_path, VIDEO_PACKAGE_TIMEOUT_SECONDS)
             return str(output_path)
 
         subprocess.run(
@@ -341,13 +325,9 @@ class FFmpegUtils:
     def count_video_tracks(self, input_path):
         """Count MP4 streams and return each stream type and codec."""
         if self.service_url:
-            response = httpx.post(
-                f"{self.service_url}/video/tracks",
-                json={"input_path": str(input_path)},
-                timeout=VIDEO_INFO_TIMEOUT_SECONDS,
+            return normalize_track_probe(
+                self._post_input("video/tracks", input_path, VIDEO_INFO_TIMEOUT_SECONDS).json()
             )
-            response.raise_for_status()
-            return normalize_track_probe(response.json())
 
         probe = subprocess.run(
             [
@@ -366,15 +346,7 @@ class FFmpegUtils:
     def visualize_macroblocks_motion(self, input_path, output_path):
         """Overlay codec motion vectors and block boundaries on a video."""
         if self.service_url:
-            response = httpx.post(
-                f"{self.service_url}/video/macroblocks",
-                json={
-                    "input_path": str(input_path),
-                    "output_path": str(output_path),
-                },
-                timeout=VIDEO_MV_TIMEOUT_SECONDS,
-            )
-            response.raise_for_status()
+            self._post_output("video/macroblocks", input_path, output_path, VIDEO_MV_TIMEOUT_SECONDS)
             return str(output_path)
 
         subprocess.run(
@@ -395,16 +367,11 @@ class FFmpegUtils:
 
     def convert_video(self, input_path, codec, output_path):
         if self.service_url:
-            response = httpx.post(
-                f"{self.service_url}/video/convert",
-                json={
-                    "input_path": str(input_path),
-                    "codec": codec,
-                    "output_path": str(output_path),
-                },
-                timeout=FFMPEG_TIMEOUT_SECONDS + VIDEO_FFMPEG_TIMEOUT_SECONDS + 10,
+            self._post_output(
+                "video/convert", input_path, output_path,
+                FFMPEG_TIMEOUT_SECONDS + VIDEO_FFMPEG_TIMEOUT_SECONDS + 10,
+                codec=codec,
             )
-            response.raise_for_status()
             return
 
         from P2.ffmpeg.server import convert_video
@@ -413,17 +380,11 @@ class FFmpegUtils:
 
     def video_thumbnail(self, input_path, timestamp, image_format, output_path):
         if self.service_url:
-            response = httpx.post(
-                f"{self.service_url}/video/thumbnail",
-                json={
-                    "input_path": str(input_path),
-                    "timestamp": timestamp,
-                    "format": image_format,
-                    "output_path": str(output_path),
-                },
-                timeout=VIDEO_THUMBNAIL_TIMEOUT_SECONDS + 5,
+            self._post_output(
+                "video/thumbnail", input_path, output_path,
+                VIDEO_THUMBNAIL_TIMEOUT_SECONDS + 5,
+                timestamp=timestamp, format=image_format,
             )
-            response.raise_for_status()
             return str(output_path)
 
         from P2.ffmpeg.server import extract_video_thumbnail
@@ -434,12 +395,7 @@ class FFmpegUtils:
     def video_histogram(self, input_path, output_path):
         """Render stacked YUV histograms using the worker or local FFmpeg."""
         if self.service_url:
-            response = httpx.post(
-                f"{self.service_url}/video/histogram",
-                json={"input_path": str(input_path), "output_path": str(output_path)},
-                timeout=VIDEO_FFMPEG_TIMEOUT_SECONDS,
-            )
-            response.raise_for_status()
+            self._post_output("video/histogram", input_path, output_path, VIDEO_FFMPEG_TIMEOUT_SECONDS)
             return str(output_path)
 
         from P2.ffmpeg.server import render_video_histogram
@@ -459,16 +415,7 @@ class FFmpegUtils:
     def chroma_subsampling(self, input_path, mode, output_path):
 
         if self.service_url:
-            response = httpx.post(
-                f"{self.service_url}/chroma",
-                json={
-                    "input_path": str(input_path),
-                    "mode": mode,
-                    "output_path": str(output_path),
-                },
-                timeout=30.0,
-            )
-            response.raise_for_status()
+            self._post_output("chroma", input_path, output_path, 30.0, mode=mode)
             return str(output_path)
         
         """

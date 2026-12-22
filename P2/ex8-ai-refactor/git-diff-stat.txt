@@ -1,0 +1,16 @@
+Command:
+git diff --stat -- P2/services/ffmpeg_utils.py
+
+Output before adding the Exercise 8 evidence files:
+ P2/services/ffmpeg_utils.py | 131 +++++++++++++-------------------------------
+ 1 file changed, 39 insertions(+), 92 deletions(-)
+
+Current tracked working-tree diff after adding the Exercise 8 documentation:
+
+ P2/PROMPTS.md               |  67 ++++++++++++++++++++++
+ P2/README.md                |  17 ++++++
+ P2/services/ffmpeg_utils.py | 131 +++++++++++++-------------------------------
+ 3 files changed, 123 insertions(+), 92 deletions(-)
+
+The new files under `P2/ex8-ai-refactor/` are untracked at measurement time,
+so Git does not include them in `git diff --stat` until they are staged.

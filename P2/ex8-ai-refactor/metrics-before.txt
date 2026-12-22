@@ -1,0 +1,18 @@
+Exercise 8 baseline, measured before the refactor.
+
+cloc command:
+docker run --rm -v "${PWD}:/src:ro" aldanial/cloc --by-file --include-ext=py /src/P2
+
+cloc version: github.com/AlDanial/cloc v 2.12
+P2 Python total: 705 blank, 157 comment, 3,124 code lines.
+Baseline target file: P2/services/ffmpeg_utils.py — 71 blank, 33 comment, 445 code lines.
+
+radon command:
+radon cc P2/app P2/services P2/ffmpeg -a
+
+Radon result: 93 blocks analyzed; average complexity A (4.408602150537634).
+
+Docker coverage command:
+docker compose -f P2/docker-compose.yml run --rm --no-deps api pytest P2/tests -q --cov=P2/app --cov=P2/services --cov-report=term-missing
+
+Coverage result: 84 passed; TOTAL 868 statements, 172 missed, 80% coverage.

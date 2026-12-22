@@ -267,6 +267,23 @@ The AI review is recorded in
 The human decisions and manual corrections are recorded in
 [ex7-ai-pipeline/HUMAN_REVIEW.md](ex7-ai-pipeline/HUMAN_REVIEW.md).
 
+## Exercise 8 — AI refactor
+
+The Exercise 8 refactor is intentionally small and targets
+`services/ffmpeg_utils.py`. Repeated worker HTTP request setup was centralized
+in private helpers while all public service methods, payloads, timeouts and
+local FFmpeg fallbacks stayed unchanged. The before/after metrics and diff
+evidence are in [ex8-ai-refactor](ex8-ai-refactor/README.md), and the exact AI
+prompt and verification log are in
+[PROMPTS.md](PROMPTS.md#p2-exercise-8---refactor-with-ai).
+
+| Metric | Before | After |
+|---|---:|---:|
+| cloc Python code lines | 3,124 | 3,066 |
+| Radon average complexity | 4.41 | 4.27 |
+| Docker test coverage | 80% | 81% |
+| Tests | 84 passed | 84 passed |
+
 ## Video thumbnails
 
 `POST /video/thumbnail` accepts a multipart video `file`, a non-negative
