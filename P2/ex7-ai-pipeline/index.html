@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Monster API Studio</title>
+  <link rel="icon" type="image/png" href="play-icon.png?v=2" />
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem("monster-api-theme");
+        const theme = saved === "light" || saved === "dark"
+          ? saved
+          : (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+        document.documentElement.dataset.theme = theme;
+      } catch (_) {
+        document.documentElement.dataset.theme = "dark";
+      }
+    })();
+  </script>
+  <style>
+    :root { color-scheme: dark; --bg:#000; --surface:#080808; --surface-raised:#111; --border:#292929; --border-strong:#3a3a3a; --input:#171717; --text:#f5f5f5; --muted:#a7a7a7; --accent:#44d17a; --accent-soft:#123722; --warning:#f0b429; --danger:#ff6262; --notice-bg:#1d0808; --notice-text:#ffd1d1; --error-border:#6b2020; --error-text:#ffd1d1; --pre-bg:#050505; }
+    :root[data-theme="light"] { color-scheme: light; --bg:#f4f7f5; --surface:#fff; --surface-raised:#eef3ef; --border:#c9d6cd; --border-strong:#9aafa1; --input:#fff; --text:#102019; --muted:#4f6258; --accent:#137a43; --accent-soft:#d9f3e4; --warning:#8a5a00; --danger:#a51d2d; --notice-bg:#fff0f0; --notice-text:#7c1724; --error-border:#a51d2d; --error-text:#7c1724; --pre-bg:#f0f5f1; }
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+    .container { width:min(1240px,100%); margin:0 auto; padding:28px 20px 52px; }
+    header { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; margin-bottom:20px; }
+    h1 { margin:0 0 6px; font-size:clamp(1.7rem,4vw,2.5rem); } h2 { font-size:1rem; margin:0 0 14px; }
+    h3 { font-size:.9rem; margin:18px 0 10px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em; }
+    .subtitle { margin:0; color:var(--muted); }
+    .badge,.status { display:inline-flex; align-items:center; gap:8px; border:1px solid var(--border); border-radius:999px; padding:8px 12px; color:var(--muted); white-space:nowrap; }
+    .badge::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--warning); }
+    .badge.ready { color:var(--text); border-color:#235d38; } .badge.ready::before { background:var(--accent); }
+    .badge.error { color:var(--error-text); border-color:var(--error-border); } .badge.error::before { background:var(--danger); }
+    .layout { display:grid; grid-template-columns:minmax(300px,370px) minmax(0,1fr); gap:16px; align-items:start; }
+    .panel { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px; }
+    .dropzone { border:2px dashed var(--border); padding:26px 16px; text-align:center; cursor:pointer; transition:border-color .2s,background .2s; }
+    .dropzone:hover,.dropzone.dragover { border-color:var(--accent); background:rgba(68,209,122,.06); }
+    .dropzone p { color:var(--muted); font-size:.88rem; margin:8px 0 0; } .file-name { color:var(--accent); font-weight:650; word-break:break-word; }
+    label { display:block; color:var(--muted); font-size:.84rem; margin:16px 0 6px; }
+    select,input[type="text"] { width:100%; border:1px solid var(--border-strong); background:var(--input); color:var(--text); padding:10px 12px; font:inherit; }
+    select:disabled { opacity:.48; cursor:not-allowed; } select:focus,input:focus,button:focus,video:focus { outline:2px solid var(--accent); outline-offset:2px; }
+    button { width:100%; margin-top:16px; border:1px solid var(--accent); background:var(--accent-soft); color:var(--accent); padding:11px 14px; font:inherit; font-weight:650; cursor:pointer; }
+    button:hover:not(:disabled) { filter:brightness(.94); } button:disabled { opacity:.45; cursor:not-allowed; }
+    .theme-toggle { width:auto; min-width:150px; margin-top:0; border-radius:999px; }
+    .theme-toggle + .badge { margin-left:8px; }
+    .hint,.empty { color:var(--muted); font-size:.86rem; line-height:1.5; } .hint { margin:12px 0 0; } .hidden { display:none !important; }
+    .progress-wrap { margin-top:16px; } .progress-bar { height:9px; background:var(--input); border:1px solid var(--border); overflow:hidden; }
+    .progress-fill { width:0; height:100%; background:var(--accent); transition:width .15s linear; }
+    .status { margin-top:10px; font-size:.86rem; } .status[data-state="error"] { color:var(--error-text); border-color:var(--error-border); } .status[data-state="working"] { color:var(--warning); }
+    .result-shell { min-height:280px; display:flex; flex-direction:column; justify-content:center; } video { display:none; width:100%; max-height:520px; background:#000; }
+    .result-placeholder { text-align:center; color:var(--muted); padding:56px 20px; } .download { display:none; margin-top:14px; color:#b7ffcf; }
+    pre { display:none; max-height:360px; overflow:auto; margin:0; padding:14px; background:var(--pre-bg); border:1px solid var(--border); color:var(--text); white-space:pre-wrap; word-break:break-word; }
+    .metadata { grid-column:1 / -1; } .metadata-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+    .metric { background:var(--surface-raised); border:1px solid var(--border); padding:11px; min-width:0; } .metric dt { color:var(--muted); font-size:.75rem; }
+    .metric dd { margin:4px 0 0; font-size:.96rem; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+    .track-list,.plan-list { display:grid; gap:8px; margin:0; padding:0; list-style:none; } .track-list li,.plan-list li { display:flex; justify-content:space-between; gap:12px; padding:9px 11px; background:var(--surface-raised); border:1px solid var(--border); font-size:.86rem; }
+    .track-list span,.plan-list span { color:var(--muted); } .plan { margin-top:14px; }
+    .notice { margin-top:16px; padding:12px 14px; border:1px solid var(--danger); color:var(--notice-text); background:var(--notice-bg); }
+    @media (max-width:900px) { .metadata-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media (max-width:760px) { header { display:block; } header .theme-toggle { margin-top:14px; } header .badge { margin-top:14px; } .layout { grid-template-columns:1fr; } .metadata { grid-column:auto; } }
+    @media (max-width:430px) { .metadata-grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header><div><h1>Monster API Studio</h1><p class="subtitle">Upload once, inspect the media, then choose a valid FFmpeg operation.</p></div><div><button id="themeToggle" class="theme-toggle" type="button" aria-label="Switch to light theme">☀️ Light mode</button><span id="apiBadge" class="badge">Checking API</span></div></header>
+    <div id="notice" class="notice hidden" role="alert"></div>
+    <section class="layout">
+      <section class="panel" aria-labelledby="controls-title">
+        <h2 id="controls-title">Source and operation</h2>
+        <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Choose a video file"><strong id="dropTitle">Click or drop a video file here</strong><p id="dropSub">MP4, WebM or MOV · maximum 100 MB</p><input id="fileInput" type="file" accept="video/*,.mp4,.webm,.mov,.mkv" hidden /></div>
+        <label for="apiUrl">API base URL</label><input id="apiUrl" type="text" value="http://127.0.0.1:8002" />
+        <div id="operationArea" class="hidden">
+          <label for="operation">Operation</label>
+          <select id="operation"><option value="convert">Convert codec</option><option value="ladder">Generate source-aware encoding ladder</option><option value="resize">Resize to a valid profile</option><option value="chroma">Change chroma subsampling</option></select>
+          <div id="opts-convert"><label for="codec">Target codec</label><select id="codec"><option value="h265">H.265 / HEVC (.mp4)</option><option value="vp9">VP9 (.webm)</option><option value="vp8">VP8 (.webm)</option><option value="av1">AV1 (.mp4)</option></select></div>
+          <div id="opts-ladder" class="hidden"><p class="hint">The ladder is calculated from the uploaded video and never upscales it.</p><ul id="ladderPlan" class="plan-list plan"></ul></div>
+          <div id="opts-resize" class="hidden"><label for="resizePreset">Output profile</label><select id="resizePreset"></select><p class="hint">Only even, aspect-preserving resolutions no larger than the source are offered.</p></div>
+          <div id="opts-chroma" class="hidden"><label for="chromaMode">Chroma mode</label><select id="chromaMode"><option value="4:2:0">4:2:0 · yuv420p</option><option value="4:2:2">4:2:2 · yuv422p</option><option value="4:4:4">4:4:4 · yuv444p</option></select></div>
+          <button id="runBtn" disabled>Run operation</button>
+          <div id="progressWrap" class="progress-wrap hidden"><div class="progress-bar"><div id="progressFill" class="progress-fill"></div></div><div id="status" class="status" data-state="working">Waiting</div></div>
+        </div>
+        <p id="emptyHint" class="hint">Choose a video to inspect its streams and unlock compatible operations.</p>
+      </section>
+      <section class="panel result-shell" aria-labelledby="result-title"><h2 id="result-title">Result</h2><div id="placeholder" class="result-placeholder">The transformed video or downloadable ladder will appear here.</div><video id="resultVideo" controls playsinline></video><pre id="resultJson"></pre><a id="downloadLink" class="download" href="#" download>Download output</a></section>
+      <section id="metadataPanel" class="panel metadata hidden" aria-labelledby="metadata-title"><h2 id="metadata-title">Detected media</h2><div id="metadataGrid" class="metadata-grid"></div><h3>Tracks</h3><ul id="trackList" class="track-list"></ul><p id="frameSummary" class="hint"></p></section>
+    </section>
+  </main>
+  <script>
+    (() => {
+      const $ = id => document.getElementById(id);
+      const apiUrlInput=$("apiUrl"), apiBadge=$("apiBadge"), dropzone=$("dropzone"), fileInput=$("fileInput"), dropTitle=$("dropTitle"), dropSub=$("dropSub");
+      const operationArea=$("operationArea"), emptyHint=$("emptyHint"), operationSelect=$("operation"), resizePreset=$("resizePreset"), ladderPlan=$("ladderPlan"), runBtn=$("runBtn");
+      const progressWrap=$("progressWrap"), progressFill=$("progressFill"), status=$("status"), notice=$("notice"), placeholder=$("placeholder"), resultVideo=$("resultVideo"), resultJson=$("resultJson"), downloadLink=$("downloadLink");
+      const metadataPanel=$("metadataPanel"), metadataGrid=$("metadataGrid"), trackList=$("trackList"), frameSummary=$("frameSummary"), themeToggle=$("themeToggle");
+      let selectedFile=null, metadata=null, currentObjectUrl=null;
+      const THEME_STORAGE_KEY="monster-api-theme";
+      const baseUrl=()=>apiUrlInput.value.trim().replace(/\/$/,"");
+      const formatBytes=bytes=>`${(bytes/(1024*1024)).toFixed(2)} MB`;
+      const formatBitrate=bits=>bits?`${(Number(bits)/1000).toFixed(0)} kb/s`:"—";
+      const formatDuration=value=>value==null?"—":`${Number(value).toFixed(2)} s`;
+      const escapeText=value=>value==null||value===""?"—":String(value);
+      function setTheme(theme,persist=true){
+        const nextTheme=theme==="light"?"light":"dark";
+        document.documentElement.dataset.theme=nextTheme;
+        themeToggle.textContent=nextTheme==="dark"?"☀️ Light mode":"🌙 Dark mode";
+        themeToggle.setAttribute("aria-label",nextTheme==="dark"?"Switch to light theme":"Switch to dark theme");
+        themeToggle.setAttribute("aria-pressed",String(nextTheme==="light"));
+        if(persist) { try { localStorage.setItem(THEME_STORAGE_KEY,nextTheme); } catch (_) {} }
+      }
+      setTheme(document.documentElement.dataset.theme||"dark",false);
+      themeToggle.addEventListener("click",()=>setTheme(document.documentElement.dataset.theme==="dark"?"light":"dark"));
+      const systemTheme=window.matchMedia("(prefers-color-scheme: light)");
+      systemTheme.addEventListener?.("change",event=>{let saved=null;try{saved=localStorage.getItem(THEME_STORAGE_KEY);}catch(_){}if(!saved)setTheme(event.matches?"light":"dark",false);});
+      function showNotice(message){notice.textContent=message;notice.classList.remove("hidden");} function clearNotice(){notice.textContent="";notice.classList.add("hidden");}
+      function setStatus(text,state="working"){status.textContent=text;status.dataset.state=state;} function setApiState(text,state){apiBadge.textContent=text;apiBadge.className=`badge ${state}`;}
+      async function checkHealth(){try{const response=await fetch(`${baseUrl()}/health`);if(!response.ok)throw Error();setApiState("API online","ready");}catch(_){setApiState("API offline","error");}}
+      checkHealth(); apiUrlInput.addEventListener("change",checkHealth);
+      function resetResult(){if(currentObjectUrl)URL.revokeObjectURL(currentObjectUrl);currentObjectUrl=null;resultVideo.removeAttribute("src");resultVideo.load();resultVideo.style.display="none";resultJson.style.display="none";resultJson.textContent="";downloadLink.style.display="none";placeholder.style.display="block";}
+      function resetMetadata(){metadata=null;operationArea.classList.add("hidden");emptyHint.classList.remove("hidden");metadataPanel.classList.add("hidden");runBtn.disabled=true;resizePreset.replaceChildren();ladderPlan.replaceChildren();resetResult();}
+      function setFile(file){if(!file)return;if(file.size===0){showNotice("The selected file is empty.");return;}selectedFile=file;dropTitle.textContent=file.name;dropTitle.className="file-name";dropSub.textContent=`${formatBytes(file.size)} · analysing with ffprobe…`;clearNotice();resetMetadata();inspectFile(file);}
+      dropzone.addEventListener("click",()=>fileInput.click());dropzone.addEventListener("keydown",event=>{if(event.key==="Enter"||event.key===" ")fileInput.click();});fileInput.addEventListener("change",()=>setFile(fileInput.files[0]));
+      dropzone.addEventListener("dragover",event=>{event.preventDefault();dropzone.classList.add("dragover");});dropzone.addEventListener("dragleave",()=>dropzone.classList.remove("dragover"));dropzone.addEventListener("drop",event=>{event.preventDefault();dropzone.classList.remove("dragover");setFile(event.dataTransfer.files[0]);});
+      async function inspectFile(file){const formData=new FormData();formData.append("file",file);try{const response=await fetch(`${baseUrl()}/video/info`,{method:"POST",body:formData});const payload=await response.json().catch(()=>({}));if(!response.ok)throw Error(payload.detail||`Metadata request failed (${response.status})`);metadata=payload;renderMetadata(payload);populateProfiles(payload.available_resolutions||[]);renderLadderPlan(payload.available_resolutions||[]);operationArea.classList.remove("hidden");emptyHint.classList.add("hidden");runBtn.disabled=false;dropSub.textContent=`${formatBytes(file.size)} · metadata ready`;setApiState("API online · analysed","ready");}catch(error){showNotice(`Could not inspect this video: ${error.message}`);dropSub.textContent=`${formatBytes(file.size)} · metadata unavailable`;setApiState("Inspection failed","error");}}
+      function metric(label,value){const wrapper=document.createElement("div");wrapper.className="metric";const title=document.createElement("dt");title.textContent=label;const content=document.createElement("dd");content.textContent=value;wrapper.append(title,content);return wrapper;}
+      function renderMetadata(info) {
+        const video = info.video || {}, audio = info.audio || {}, container = info.container || {};
+        const dimensions = video.width && video.height ? `${video.width} × ${video.height}` : "—";
+        metadataGrid.replaceChildren(
+          metric("Container", escapeText(container.format_name)),
+          metric("Container size", container.size ? formatBytes(Number(container.size)) : "—"),
+          metric("Container bitrate", formatBitrate(container.bit_rate)),
+          metric("Video codec", escapeText(video.codec_name)),
+          metric("Resolution", dimensions),
+          metric("Aspect ratio", escapeText(video.displayed_aspect_ratio)),
+          metric("Profile / level", `${escapeText(video.profile)} / ${escapeText(video.level)}`),
+          metric("Pixel format", escapeText(video.pix_fmt)),
+          metric("Colour space", escapeText(video.color_space)),
+          metric("Duration", formatDuration(video.duration || container.duration)),
+          metric("Video bitrate", formatBitrate(video.bit_rate)),
+          metric("Frame rate", video.fps ? `${video.fps} fps` : "—"),
+          metric("Encoded frames", escapeText(video.nb_frames)),
+          metric("Audio codec", escapeText(audio.codec_name)),
+          metric("Audio profile", escapeText(audio.profile)),
+          metric("Audio bitrate", formatBitrate(audio.bit_rate)),
+          metric("Audio channels", escapeText(audio.channels)),
+          metric("Channel layout", escapeText(audio.channel_layout)),
+          metric("Sample rate", audio.sample_rate ? `${audio.sample_rate} Hz` : "—"),
+        );
+        trackList.replaceChildren();
+        (info.tracks || []).forEach(track => {
+          const item = document.createElement("li"), description = document.createElement("strong"), details = document.createElement("span");
+          description.textContent = `${track.type || "stream"} ${track.index ?? ""}`;
+          details.textContent = `${track.codec_name || "unknown codec"}${track.width ? ` · ${track.width}×${track.height}` : ""}${track.channels ? ` · ${track.channels} ch` : ""}`;
+          item.append(description, details);
+          trackList.appendChild(item);
+        });
+        const frameTypes = (info.frames || {}).pict_type || [];
+        const counts = frameTypes.reduce((result, type) => { result[type] = (result[type] || 0) + 1; return result; }, {});
+        frameSummary.textContent = frameTypes.length
+          ? `Frame types: ${Object.entries(counts).map(([type, count]) => `${type} ${count}`).join(" · ")}`
+          : "Frame type summary unavailable.";
+        metadataPanel.classList.remove("hidden");
+      }
+      function populateProfiles(profiles){resizePreset.replaceChildren();profiles.forEach((profile,index)=>{const option=document.createElement("option");option.value=String(index);option.textContent=`${profile.name} · ${profile.width}×${profile.height}`;resizePreset.appendChild(option);});if(!profiles.length){const option=document.createElement("option");option.textContent="No supported downscale profiles";option.disabled=true;resizePreset.appendChild(option);}}
+      function renderLadderPlan(profiles){ladderPlan.replaceChildren();if(!profiles.length){const item=document.createElement("li");item.textContent="No supported ladder profiles for this source.";ladderPlan.appendChild(item);return;}profiles.forEach(profile=>{const item=document.createElement("li"),name=document.createElement("strong"),bitrate=document.createElement("span");name.textContent=`${profile.name} · ${profile.width}×${profile.height}`;bitrate.textContent=profile.bitrate;item.append(name,bitrate);ladderPlan.appendChild(item);});}
+      operationSelect.addEventListener("change",()=>{const operation=operationSelect.value;["convert","ladder","resize","chroma"].forEach(name=>$(`opts-${name}`).classList.toggle("hidden",operation!==name));});
+      function showOutput(blob,filename,operation){currentObjectUrl=URL.createObjectURL(blob);if(blob.type.startsWith("video/")){resultVideo.src=currentObjectUrl;resultVideo.style.display="block";placeholder.style.display="none";}else{resultJson.textContent=`Ready: ${filename}\nSize: ${formatBytes(blob.size)}\nThe ladder ZIP contains the generated MP4 renditions and ladder.json.`;resultJson.style.display="block";placeholder.style.display="none";}downloadLink.href=currentObjectUrl;downloadLink.download=filename;downloadLink.textContent=`Download ${operation==="ladder"?"ladder ZIP":filename}`;downloadLink.style.display="inline-block";}
+      runBtn.addEventListener("click",()=>{if(!selectedFile||!metadata)return;const operation=operationSelect.value,formData=new FormData();formData.append("file",selectedFile);let endpoint="";if(operation==="convert"){endpoint="/video/convert";formData.append("codec",$("codec").value);}else if(operation==="ladder"){endpoint="/video/ladder";}else if(operation==="resize"){endpoint="/video/resize";const profile=(metadata.available_resolutions||[])[Number(resizePreset.value)];if(!profile){showNotice("No valid resize profile is available for this source.");return;}formData.append("width",profile.width);formData.append("height",profile.height);}else{endpoint="/video/chroma";formData.append("mode",$("chromaMode").value);}clearNotice();resetResult();runBtn.disabled=true;progressWrap.classList.remove("hidden");progressFill.style.width="0%";setStatus("Uploading video…","working");const xhr=new XMLHttpRequest();xhr.open("POST",`${baseUrl()}${endpoint}`,true);xhr.responseType="blob";xhr.upload.addEventListener("progress",event=>{if(!event.lengthComputable)return;const percentage=Math.round((event.loaded/event.total)*100);progressFill.style.width=`${percentage}%`;setStatus(percentage<100?`Uploading… ${percentage}%`:"FFmpeg is processing…","working");});xhr.addEventListener("load",async()=>{runBtn.disabled=false;if(xhr.status<200||xhr.status>=300){let message=`Request failed (${xhr.status})`;try{message=JSON.parse(await xhr.response.text()).detail||message;}catch(_){}showNotice(message);setStatus("Operation failed","error");return;}progressFill.style.width="100%";setStatus("Complete","ready");const disposition=xhr.getResponseHeader("Content-Disposition")||"",match=disposition.match(/filename="?([^";]+)"?/i),filename=match?match[1]:`output_${operation}`;showOutput(xhr.response,filename,operation);});xhr.addEventListener("error",()=>{runBtn.disabled=false;showNotice("Network/CORS error. Check that the API and FFmpeg worker are running.");setStatus("Network error","error");});xhr.send(formData);});
+    })();
+  </script>
+</body>
+</html>

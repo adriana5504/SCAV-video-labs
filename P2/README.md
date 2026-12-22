@@ -244,6 +244,25 @@ the Compose verification command is:
 docker compose -f P2/docker-compose.yml run --rm --no-deps api pytest P2/tests -q --cov=P2/app --cov=P2/services --cov-report=term --cov-fail-under=70
 ```
 
+## Exercise 7 — AI pipeline
+
+Issue #3 adds a persistent dark/light theme to the Monster API Studio browser
+client. The implementation is isolated in `P2/ex7-ai-pipeline/index.html` so
+the completed Exercise 6 client remains unchanged. It follows the system
+colour preference on first visit, falls back to dark mode, stores the choice in
+`localStorage`, and preserves keyboard focus and readable contrast.
+
+Run the API and this Exercise 7 client with:
+
+```powershell
+docker compose -f P2/docker-compose.yml up --build -d --wait
+python -m http.server 8003 --directory P2/ex7-ai-pipeline
+```
+
+Open <http://127.0.0.1:8003/>. The implementation and verification log are in
+[the Exercise 7 folder](ex7-ai-pipeline/README.md) and
+[PROMPTS.md](PROMPTS.md#p2-exercise-7---ai-pipeline).
+
 ## Video thumbnails
 
 `POST /video/thumbnail` accepts a multipart video `file`, a non-negative
