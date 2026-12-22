@@ -358,6 +358,10 @@ encodes. Each row links by filename to a complete frame sequence saved from
 the endpoint. See the [experiment commands](PROMPTS.md#s2-exercise-9---gop-explorer)
 to regenerate the video-only MP4s.
 
+EXPLANATION PARAGRAPH:
+Depending on the number of -g that we put, the number of keyframes changes. For instance, when -g is 24, we have more keyframes, and hence, seven I-frames. But when, -g is grater, the number of I-frames is reduced with the number of keyframes. Therefore, since we have less I-frames, we are reducing the size (I-frames are the largest frame). Then, changing the -bf value, controls the number of consecutive B-frames So, when more B-frames, the smaller the size (since B-frames are the smallest frames because use references from both earlier and later pictures). Overall, the most efficient configuration is -g 96 and -bf 3. While the largest file is produced with -g 24 -bf 0. However, this only affect to the internal frame structure, altough visually I do not observe any difference.
+
+
 ---
 
 ### 12. Image Chroma Subsampling — `POST /image/chroma`
