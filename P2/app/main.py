@@ -13,6 +13,8 @@ import json
 import math
 import httpx
 
+import zipfile
+
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -23,6 +25,7 @@ from P2.services.ffmpeg_utils import FFmpegUtils
 
 from P2.services.jpeg.codec import MiniJPEGCodec
 from P2.services.metrics import ImageMetrics
+
 
 app = FastAPI(title="P2 - MP4 Video Service")
 
@@ -318,6 +321,74 @@ async def video_resize_endpoint(
         media_type="video/mp4",
         headers={"Content-Disposition": 'attachment; filename="resized.mp4"'},
     )
+
+# P2 exercise 4: Encoding ladder renditions (16:9, H.264).
+ENCODING_LADDER = (
+    {"name": "1080p", "width": 1920, "height": 1080, "bitrate": "5000k"},
+    {"name": "720p", "width": 1280, "height": 720, "bitrate": "2500k"},
+    {"name": "480p", "width": 854, "height": 480, "bitrate": "1000k"},
+    {"name": "360p", "width": 640, "height": 360, "bitrate": "600k"},
+)
+
+
+def build_encoding_ladder_zip(input_path: Path, temp_dir: Path, zip_path: Path):
+    """Generate each ladder rendition by reusing FFmpegUtils.resize_video."""
+    ffmpeg = FFmpegUtils()
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_STORED) as archive:
+        for rung in ENCODING_LADDER:
+            output_path = temp_dir / f"bbb_{rung['name']}.mp4"
+            ffmpeg.resize_video(
+                input_path,
+                rung["width"],
+                rung["height"],
+                output_path,
+                video_bitrate=rung["bitrate"],
+            )
+            if not output_path.is_file() or output_path.stat().st_size == 0:
+                raise RuntimeError(f"FFmpeg did not produce {rung['name']} rendition")
+            archive.write(output_path, arcname=output_path.name)
+
+
+@app.post("/video/ladder", response_class=FileResponse)
+async def video_ladder_endpoint(file: UploadFile = File(...)):
+    """Generate a 1080p-to-360p encoding ladder and return all renditions as a ZIP."""
+    shared_dir = Path("/data") if Path("/data").is_dir() else None
+    job = tempfile.TemporaryDirectory(dir=shared_dir)
+    input_path = Path(job.name) / "input.mp4"
+    zip_path = Path(job.name) / "encoding_ladder.zip"
+
+    try:
+        await save_upload_file(file, input_path, MAX_VIDEO_UPLOAD_BYTES)
+        try:
+            await run_processing(
+                build_encoding_ladder_zip, input_path, Path(job.name), zip_path
+            )
+        except (subprocess.TimeoutExpired, httpx.TimeoutException) as error:
+            raise HTTPException(
+                status_code=504, detail="Encoding ladder generation timed out"
+            ) from error
+        except (
+            subprocess.CalledProcessError,
+            FileNotFoundError,
+            httpx.HTTPError,
+            RuntimeError,
+        ) as error:
+            raise HTTPException(
+                status_code=500, detail=f"Encoding ladder generation failed: {error}"
+            ) from error
+
+        if zip_path.stat().st_size > MAX_VIDEO_OUTPUT_BYTES:
+            raise HTTPException(status_code=413, detail="Encoding ladder ZIP is too large")
+
+        return FileResponse(
+            zip_path,
+            media_type="application/zip",
+            filename="encoding_ladder.zip",
+            background=BackgroundTask(job.cleanup),
+        )
+    except BaseException:
+        job.cleanup()
+        raise
 
 
 # S2 Exercise 3: video chroma subsampling via the FFmpeg worker.

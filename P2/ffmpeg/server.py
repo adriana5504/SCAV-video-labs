@@ -40,14 +40,29 @@ def shared_path(value, field_name):
     return candidate
 
 
-def resize_video(input_path: Path, width: int, height: int, output_path: Path):
-    """Resize video and preserve compatible audio streams."""
+def resize_video(input_path: Path, width: int, height: int, output_path: Path, video_bitrate: str | None = None):
+    """Resize video and preserve compatible audio streams.
+    
+    When video_bitrate is provided (e.g. '2500k'), target that bitrate
+    with VBV constraints; otherwise fall back to CRF 23."""
+
+    if video_bitrate:
+        rate_control = [
+            "-b:v", video_bitrate,
+            "-maxrate", video_bitrate,
+            "-bufsize", f"{int(video_bitrate[:-1]) * 2}{video_bitrate[-1]}"
+            if video_bitrate[-1].lower() in ("k", "m")
+            else video_bitrate,
+        ]
+    else:
+        rate_control = ["-crf", "23"]
+
     subprocess.run(
-        [
+[
             "ffmpeg", "-y", "-i", str(input_path),
             "-map", "0:v:0", "-map", "0:a?",
             "-vf", f"scale={width}:{height}",
-            "-c:v", "libx264", "-preset", "fast", "-crf", "23",
+            "-c:v", "libx264", "-preset", "fast", *rate_control,
             "-pix_fmt", "yuv420p", "-c:a", "copy",
             "-movflags", "+faststart", str(output_path),
         ],
@@ -414,7 +429,8 @@ class FFmpegHandler(BaseHTTPRequestHandler):
                     return
                 input_path = shared_path(data["input_path"], "input_path")
                 output_path = shared_path(data["output_path"], "output_path")
-                resize_video(input_path, width, height, output_path)
+                video_bitrate = data.get("video_bitrate")
+                resize_video(input_path, width, height, output_path, video_bitrate)
                 self._send_json(200, {"status": "ok", "output_path": str(output_path)})
 
             elif self.path == "/video/chroma":

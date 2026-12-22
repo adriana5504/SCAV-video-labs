@@ -123,17 +123,19 @@ class FFmpegUtils:
         return str(output_path)
 
 
-    def resize_video(self, input_path, width, height, output_path):
+    def resize_video(self, input_path: Path, width: int, height: int, output_path: Path, video_bitrate: str | None = None):
         """Resize a video while copying its audio through the FFmpeg worker."""
+        payload = {
+            "input_path": str(input_path),
+            "width": width,
+            "height": height,
+            "output_path": str(output_path),
+            "video_bitrate": video_bitrate,
+        }
         if self.service_url:
             response = httpx.post(
                 f"{self.service_url}/video/resize",
-                json={
-                    "input_path": str(input_path),
-                    "width": int(width),
-                    "height": int(height),
-                    "output_path": str(output_path),
-                },
+                json=payload,
                 timeout=VIDEO_FFMPEG_TIMEOUT_SECONDS,
             )
             response.raise_for_status()
@@ -152,7 +154,53 @@ class FFmpegUtils:
             timeout=VIDEO_FFMPEG_TIMEOUT_SECONDS,
         )
         return str(output_path)
+    def resize_video(self,input_path: Path,width: int,height: int,output_path: Path,video_bitrate: str | None = None,
+        ):
+            """Resize a video while copying its audio through the FFmpeg worker."""
+            payload = {
+                "input_path": str(input_path),
+                "width": width,
+                "height": height,
+                "output_path": str(output_path),
+            }
+            if video_bitrate is not None:
+                payload["video_bitrate"] = video_bitrate
 
+            if self.service_url:
+                response = httpx.post(
+                    f"{self.service_url}/video/resize",
+                    json=payload,
+                    timeout=VIDEO_FFMPEG_TIMEOUT_SECONDS,
+                )
+                response.raise_for_status()
+                return str(output_path)
+
+            if video_bitrate:
+                rate_control = [
+                    "-b:v", video_bitrate,
+                    "-maxrate", video_bitrate,
+                    "-bufsize", (
+                        f"{int(video_bitrate[:-1]) * 2}{video_bitrate[-1]}"
+                        if video_bitrate[-1].lower() in ("k", "m")
+                        else video_bitrate
+                    ),
+                ]
+            else:
+                rate_control = ["-crf", "23"]
+
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-i", str(input_path),
+                    "-map", "0:v:0", "-map", "0:a?",
+                    "-vf", f"scale={int(width)}:{int(height)}",
+                    "-c:v", "libx264", "-preset", "fast", *rate_control,
+                    "-pix_fmt", "yuv420p", "-c:a", "copy",
+                    "-movflags", "+faststart", str(output_path),
+                ],
+                check=True,
+                timeout=VIDEO_FFMPEG_TIMEOUT_SECONDS,
+            )
+            return str(output_path)
 
     def chroma_subsampling_video(self, input_path, mode, output_path):
         """Re-encode a video with the requested YUV chroma subsampling."""

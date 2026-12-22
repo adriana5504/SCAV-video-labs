@@ -1,0 +1,15 @@
+For the encoding ladder, we chose four standard resolutions (1080p, 720p, 480p, and 360p)
+paired with decreasing bitrates to support adaptive bitrate streaming across different
+devices and internet speeds.
+
+1080p (at 5000 kbps) serves viewers on large screens
+with fast connections who want the sharpest image, while 720p (at 2500 kbps) 
+offers a strong balance between quality and bandwidth for laptops and typical Wi-Fi.
+
+480p (at 1000 kbps) targets mobile screens or slower connections where saving data matters,
+and 360p (at 600 kbps) acts as a fallback to keep playback smooth without buffering on
+weak networks.
+
+These steps avoid unnecessary intermediate sizes, so we don't waste
+storage or encoding time, while still giving players options to switch network conditions,
+keeping the total encoding_ladder.zip package compact at around 7.55 MB
